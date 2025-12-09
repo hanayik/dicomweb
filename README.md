@@ -1,4 +1,4 @@
-# dicomweb-server
+# dicomweb
 
 A DICOM server built with Bun that supports both traditional DIMSE protocol (limited) and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research and non-clinical settings.
 
@@ -35,9 +35,11 @@ bun run build
 bun test
 ```
 
-Tests start the server and run integration tests against both DIMSE and HTTP/DICOMweb protocols using the sample data in `test-data/`.
+Tests start the server and run integration tests against both DIMSE and HTTP/DICOMweb protocols using the sample data in `test-data/`. 
 
-## Architecture
+Note: `test-data/` is not included in the git repo (yet).
+
+## Organization
 
 ```
 src/
