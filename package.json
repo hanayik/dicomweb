@@ -1,0 +1,18 @@
+{
+  "name": "dicomweb-via-dimse-test",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun run src/dicom-server.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "dcmjs-dimse": "^0.3.1"
+  }
+}
