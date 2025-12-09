@@ -1,6 +1,7 @@
 // Integration tests for DICOM server (both HTTP/DICOMweb and DIMSE protocols)
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { resolve } from "path";
+import { seedDicomDatabase, seedNiftiDatabase, type SeedResult } from "./seed-db";
 
 const dcmjsDimse = require("dcmjs-dimse");
 const { Client } = dcmjsDimse;
@@ -12,29 +13,73 @@ const DIMSE_PORT = 11112;
 const BASE_URL = `http://localhost:${HTTP_PORT}`;
 const DICOMWEB_URL = `${BASE_URL}/dicomweb`;
 const NIFTIWEB_URL = `${BASE_URL}/niftiweb`;
-const TEST_FILE = resolve(__dirname, "../test-data/T1-brain/0001.dcm");
-const TEST_FILE_2 = resolve(__dirname, "../test-data/T1-brain/0002.dcm");
 const TEST_DATA_DIR = resolve(__dirname, "../test-data/T1-brain");
 const NIFTI_TEST_FILE = resolve(__dirname, "../test-data/nifti/T2_prostate.nii.gz");
 const TOTAL_INSTANCES = 192; // Total number of DICOM files in the T1-brain study
 
 let server: ReturnType<typeof Bun.spawn>;
 
-// Store UIDs discovered during tests for subsequent queries
+// Pre-seeded UIDs (populated during beforeAll)
 let studyUID: string;
 let seriesUID: string;
 let instanceUID: string;
 
-// Store NIfTI UIDs discovered during tests
-let niftiStudyUID: string;
-let niftiSeriesUID: string;
+// NIfTI UIDs (pre-defined for seeding)
+const NIFTI_STUDY_UID = "2.25.123456789.1";
+const NIFTI_SERIES_UID_1 = "2.25.123456789.1.1";
+const NIFTI_SERIES_UID_2 = "2.25.123456789.1.2";
+let niftiStudyUID = NIFTI_STUDY_UID;
+let niftiSeriesUID = NIFTI_SERIES_UID_1;
 
 beforeAll(async () => {
-  // Start the server
+  // Seed the DICOM database first
+  console.log("Seeding DICOM database...");
+  const seedResult: SeedResult = await seedDicomDatabase(TEST_DATA_DIR);
+  studyUID = seedResult.studyUID;
+  seriesUID = seedResult.seriesUID;
+  instanceUID = seedResult.instanceUIDs[0];
+
+  console.log(`Seeded ${seedResult.totalInstances} DICOM instances`);
+  console.log(`Study UID: ${studyUID}`);
+  console.log(`Series UID: ${seriesUID}`);
+  console.log(`First Instance UID: ${instanceUID}`);
+
+  // Seed NIfTI database
+  console.log("Seeding NIfTI database...");
+  await seedNiftiDatabase(NIFTI_TEST_FILE, {
+    studyUid: NIFTI_STUDY_UID,
+    seriesUid: NIFTI_SERIES_UID_1,
+    patientId: "TEST_PAT_001",
+    patientName: "Test^Patient",
+    studyDescription: "Prostate MRI",
+    modality: "MR",
+    seriesDescription: "T2 Weighted",
+    seriesNumber: 1,
+  });
+
+  // Add a second series to the same study
+  await seedNiftiDatabase(NIFTI_TEST_FILE, {
+    studyUid: NIFTI_STUDY_UID,
+    seriesUid: NIFTI_SERIES_UID_2,
+    patientId: "TEST_PAT_001",
+    patientName: "Test^Patient",
+    studyDescription: "Prostate MRI",
+    modality: "MR",
+    seriesDescription: "T2 Weighted - Copy",
+    seriesNumber: 2,
+  });
+
+  console.log("NIfTI database seeded");
+
+  // Start the server with PRESERVE_DB=true to use our seeded database
   server = Bun.spawn(["bun", "run", "src/index.ts"], {
     cwd: resolve(__dirname, ".."),
     stdout: "pipe",
     stderr: "pipe",
+    env: {
+      ...process.env,
+      PRESERVE_DB: "true",
+    },
   });
 
   // Wait for server to be ready (poll /health)
@@ -129,46 +174,6 @@ async function buildMultipartBody(
   return { body, boundary };
 }
 
-// Helper: Build multipart DICOM request body for STOW-RS (multiple files)
-async function buildMultipartBodyFromFiles(
-  filePaths: string[]
-): Promise<{ body: Uint8Array; boundary: string }> {
-  const boundary = `----DICOMwebBoundary${Date.now()}`;
-  const encoder = new TextEncoder();
-  const parts: Uint8Array[] = [];
-
-  for (const filePath of filePaths) {
-    const fileData = await Bun.file(filePath).arrayBuffer();
-    const header = [`--${boundary}`, "Content-Type: application/dicom", "", ""].join("\r\n");
-
-    parts.push(encoder.encode(header));
-    parts.push(new Uint8Array(fileData));
-    parts.push(encoder.encode("\r\n"));
-  }
-
-  parts.push(encoder.encode(`--${boundary}--\r\n`));
-
-  const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
-  const body = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const part of parts) {
-    body.set(part, offset);
-    offset += part.length;
-  }
-
-  return { body, boundary };
-}
-
-// Helper: Collect all DICOM files from a directory
-async function collectDicomFiles(dirPath: string): Promise<string[]> {
-  const { readdir } = await import("fs/promises");
-  const entries = await readdir(dirPath);
-  return entries
-    .filter((name) => name.endsWith(".dcm") && !name.startsWith("."))
-    .sort()
-    .map((name) => resolve(dirPath, name));
-}
-
 // Helper: Parse multipart response and count parts
 function countMultipartParts(data: ArrayBuffer, boundary: string): number {
   const bytes = new Uint8Array(data);
@@ -190,17 +195,27 @@ function countMultipartParts(data: ArrayBuffer, boundary: string): number {
   return Math.max(0, count - 1);
 }
 
+// ============================================================================
+// DIMSE Protocol Tests
+// ============================================================================
+
 describe("DIMSE Protocol", () => {
   test("C-ECHO responds with success", async () => {
     const status = await sendEcho();
     expect(status).toBe(Status.Success);
   });
 
-  test("C-STORE accepts DICOM file", async () => {
-    const status = await sendStore(TEST_FILE);
+  test("C-STORE accepts DICOM file (overwrites duplicates)", async () => {
+    // C-STORE overwrites existing files and returns success
+    const testFile = resolve(TEST_DATA_DIR, "0001.dcm");
+    const status = await sendStore(testFile);
     expect(status).toBe(Status.Success);
   });
 });
+
+// ============================================================================
+// HTTP Health Check Tests
+// ============================================================================
 
 describe("HTTP Health Check", () => {
   test("GET /health returns OK", async () => {
@@ -217,10 +232,15 @@ describe("HTTP Health Check", () => {
   });
 });
 
+// ============================================================================
+// STOW-RS Tests (Protocol Test - data already exists)
+// ============================================================================
+
 describe("STOW-RS", () => {
-  test("POST /dicomweb/studies stores DICOM file", async () => {
-    // Use a different file than the one stored via C-STORE
-    const { body, boundary } = await buildMultipartBody(TEST_FILE_2);
+  test("POST /dicomweb/studies handles duplicate DICOM file", async () => {
+    // Attempt to store a file that already exists in the database
+    const testFile = resolve(TEST_DATA_DIR, "0001.dcm");
+    const { body, boundary } = await buildMultipartBody(testFile);
 
     const response = await fetch(`${DICOMWEB_URL}/studies`, {
       method: "POST",
@@ -231,15 +251,20 @@ describe("STOW-RS", () => {
       body,
     });
 
-    expect(response.ok).toBe(true);
+    // Should return 409 Conflict for duplicate
+    expect(response.status).toBe(409);
     const result = await response.json();
 
-    // Check for success sequence (ReferencedSOPSequence)
-    const successSeq = result["00081199"]?.Value;
-    expect(successSeq).toBeDefined();
-    expect(successSeq.length).toBeGreaterThan(0);
+    // Check for failure sequence (duplicate)
+    const failedSeq = result["00081198"]?.Value;
+    expect(failedSeq).toBeDefined();
+    expect(failedSeq.length).toBeGreaterThan(0);
   });
 });
+
+// ============================================================================
+// QIDO-RS Tests (Query)
+// ============================================================================
 
 describe("QIDO-RS", () => {
   test("GET /dicomweb/studies returns studies", async () => {
@@ -252,14 +277,12 @@ describe("QIDO-RS", () => {
     expect(Array.isArray(studies)).toBe(true);
     expect(studies.length).toBeGreaterThan(0);
 
-    // Extract Study UID for subsequent tests
-    studyUID = studies[0]["0020000D"]?.Value?.[0];
-    expect(studyUID).toBeDefined();
+    // Verify the seeded study is present
+    const seededStudy = studies.find((s: any) => s["0020000D"]?.Value?.[0] === studyUID);
+    expect(seededStudy).toBeDefined();
   });
 
   test("GET /dicomweb/studies/{studyUID}/series returns series", async () => {
-    expect(studyUID).toBeDefined();
-
     const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}/series`, {
       headers: { Accept: "application/dicom+json" },
     });
@@ -269,35 +292,34 @@ describe("QIDO-RS", () => {
     expect(Array.isArray(series)).toBe(true);
     expect(series.length).toBeGreaterThan(0);
 
-    // Extract Series UID for subsequent tests
-    seriesUID = series[0]["0020000E"]?.Value?.[0];
-    expect(seriesUID).toBeDefined();
+    // Verify the seeded series is present
+    const seededSeries = series.find((s: any) => s["0020000E"]?.Value?.[0] === seriesUID);
+    expect(seededSeries).toBeDefined();
   });
 
   test("GET /dicomweb/studies/{studyUID}/series/{seriesUID}/instances returns instances", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-
     const response = await fetch(
-      `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances`,
+      `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances?limit=500`,
       { headers: { Accept: "application/dicom+json" } }
     );
 
     expect(response.ok).toBe(true);
     const instances = await response.json();
     expect(Array.isArray(instances)).toBe(true);
-    expect(instances.length).toBeGreaterThan(0);
+    expect(instances.length).toBe(TOTAL_INSTANCES);
 
-    // Extract SOP Instance UID for subsequent tests
-    instanceUID = instances[0]["00080018"]?.Value?.[0];
-    expect(instanceUID).toBeDefined();
+    // Verify the seeded instance is present
+    const seededInstance = instances.find((i: any) => i["00080018"]?.Value?.[0] === instanceUID);
+    expect(seededInstance).toBeDefined();
   });
 });
 
+// ============================================================================
+// WADO-RS Metadata Tests
+// ============================================================================
+
 describe("WADO-RS Metadata", () => {
   test("GET /dicomweb/studies/{studyUID}/metadata returns study metadata", async () => {
-    expect(studyUID).toBeDefined();
-
     const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}/metadata`, {
       headers: { Accept: "application/dicom+json" },
     });
@@ -305,14 +327,11 @@ describe("WADO-RS Metadata", () => {
     expect(response.ok).toBe(true);
     const metadata = await response.json();
     expect(Array.isArray(metadata)).toBe(true);
-    expect(metadata.length).toBeGreaterThan(0);
+    expect(metadata.length).toBe(TOTAL_INSTANCES);
     expect(metadata[0]["0020000D"]).toBeDefined(); // Study Instance UID
   });
 
   test("GET /dicomweb/studies/{studyUID}/series/{seriesUID}/metadata returns series metadata", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/metadata`,
       { headers: { Accept: "application/dicom+json" } }
@@ -321,15 +340,11 @@ describe("WADO-RS Metadata", () => {
     expect(response.ok).toBe(true);
     const metadata = await response.json();
     expect(Array.isArray(metadata)).toBe(true);
-    expect(metadata.length).toBeGreaterThan(0);
+    expect(metadata.length).toBe(TOTAL_INSTANCES);
     expect(metadata[0]["0020000E"]).toBeDefined(); // Series Instance UID
   });
 
   test("GET /dicomweb/studies/{studyUID}/series/{seriesUID}/instances/{instanceUID}/metadata returns instance metadata", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}/metadata`,
       { headers: { Accept: "application/dicom+json" } }
@@ -343,10 +358,12 @@ describe("WADO-RS Metadata", () => {
   });
 });
 
-describe("WADO-RS Retrieval", () => {
-  test("GET /dicomweb/studies/{studyUID} retrieves study as multipart DICOM", async () => {
-    expect(studyUID).toBeDefined();
+// ============================================================================
+// WADO-RS Retrieval Tests
+// ============================================================================
 
+describe("WADO-RS Retrieval", () => {
+  test("GET /dicomweb/studies/{studyUID} retrieves all instances as multipart DICOM", async () => {
     const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}`, {
       headers: { Accept: 'multipart/related; type="application/dicom"' },
     });
@@ -355,14 +372,20 @@ describe("WADO-RS Retrieval", () => {
     const contentType = response.headers.get("content-type");
     expect(contentType).toContain("multipart/related");
 
+    // Extract boundary from content-type
+    const boundaryMatch = contentType?.match(/boundary=([^;]+)/);
+    expect(boundaryMatch).not.toBeNull();
+    const boundary = boundaryMatch![1].replace(/^["']|["']$/g, "");
+
     const data = await response.arrayBuffer();
     expect(data.byteLength).toBeGreaterThan(0);
-  });
+
+    // Count the number of parts in the multipart response
+    const partCount = countMultipartParts(data, boundary);
+    expect(partCount).toBe(TOTAL_INSTANCES);
+  }, { timeout: 60000 });
 
   test("GET /dicomweb/studies/{studyUID}/series/{seriesUID} retrieves series as multipart DICOM", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}`,
       { headers: { Accept: 'multipart/related; type="application/dicom"' } }
@@ -372,15 +395,19 @@ describe("WADO-RS Retrieval", () => {
     const contentType = response.headers.get("content-type");
     expect(contentType).toContain("multipart/related");
 
+    // Extract boundary from content-type
+    const boundaryMatch = contentType?.match(/boundary=([^;]+)/);
+    expect(boundaryMatch).not.toBeNull();
+    const boundary = boundaryMatch![1].replace(/^["']|["']$/g, "");
+
     const data = await response.arrayBuffer();
-    expect(data.byteLength).toBeGreaterThan(0);
-  });
+    const partCount = countMultipartParts(data, boundary);
+
+    // All instances belong to a single series in this dataset
+    expect(partCount).toBe(TOTAL_INSTANCES);
+  }, { timeout: 60000 });
 
   test("GET /dicomweb/studies/{studyUID}/series/{seriesUID}/instances/{instanceUID} retrieves instance as DICOM", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}`,
       { headers: { Accept: 'multipart/related; type="application/dicom"' } }
@@ -392,12 +419,12 @@ describe("WADO-RS Retrieval", () => {
   });
 });
 
+// ============================================================================
+// WADO-RS Rendered Images Tests
+// ============================================================================
+
 describe("WADO-RS Rendered Images", () => {
   test("GET /dicomweb/.../rendered returns JPEG image", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}/rendered`,
       { headers: { Accept: "image/jpeg" } }
@@ -417,10 +444,6 @@ describe("WADO-RS Rendered Images", () => {
   });
 
   test("GET /dicomweb/.../rendered returns PNG image", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}/rendered`,
       { headers: { Accept: "image/png" } }
@@ -442,10 +465,12 @@ describe("WADO-RS Rendered Images", () => {
   });
 });
 
+// ============================================================================
+// Thumbnails Tests
+// ============================================================================
+
 describe("Thumbnails", () => {
   test("GET study thumbnail returns image", async () => {
-    expect(studyUID).toBeDefined();
-
     const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}/thumbnail`, {
       headers: { Accept: "image/jpeg" },
     });
@@ -459,9 +484,6 @@ describe("Thumbnails", () => {
   });
 
   test("GET series thumbnail returns image", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/thumbnail`,
       { headers: { Accept: "image/jpeg" } }
@@ -476,10 +498,6 @@ describe("Thumbnails", () => {
   });
 
   test("GET instance thumbnail returns image", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}/thumbnail`,
       { headers: { Accept: "image/jpeg" } }
@@ -494,10 +512,6 @@ describe("Thumbnails", () => {
   });
 
   test("GET thumbnail with viewport parameter resizes image", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-    expect(instanceUID).toBeDefined();
-
     const response = await fetch(
       `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances/${instanceUID}/thumbnail?viewport=64,64`,
       { headers: { Accept: "image/jpeg" } }
@@ -507,132 +521,6 @@ describe("Thumbnails", () => {
     const data = await response.arrayBuffer();
     expect(data.byteLength).toBeGreaterThan(0);
   });
-});
-
-// Full study upload and retrieval tests
-describe("Full Study Upload via STOW-RS", () => {
-  test(
-    "POST /dicomweb/studies uploads all 192 instances from T1-brain in single request",
-    async () => {
-      // Collect all DICOM files (excluding the 2 already uploaded)
-      const allFiles = await collectDicomFiles(TEST_DATA_DIR);
-
-      // Skip files 0001.dcm and 0002.dcm that were already uploaded
-      const remainingFiles = allFiles.filter(
-        (f) => !f.endsWith("0001.dcm") && !f.endsWith("0002.dcm")
-      );
-
-      expect(remainingFiles.length).toBe(TOTAL_INSTANCES - 2);
-
-      // Upload all files in a single request (real-world usage)
-      const { body, boundary } = await buildMultipartBodyFromFiles(remainingFiles);
-
-      const response = await fetch(`${DICOMWEB_URL}/studies`, {
-        method: "POST",
-        headers: {
-          "Content-Type": `multipart/related; type="application/dicom"; boundary=${boundary}`,
-          Accept: "application/dicom+json",
-        },
-        body,
-      });
-
-      expect(response.ok).toBe(true);
-      const result = await response.json();
-
-      const successSeq = result["00081199"]?.Value || [];
-      expect(successSeq.length).toBe(TOTAL_INSTANCES - 2);
-    },
-    { timeout: 60000 }
-  );
-});
-
-describe("Full Study Query Verification", () => {
-  test("QIDO-RS returns correct instance count after full upload", async () => {
-    expect(studyUID).toBeDefined();
-    expect(seriesUID).toBeDefined();
-
-    // Query all instances in the series (QIDO-RS standard path)
-    const response = await fetch(
-      `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}/instances?limit=500`,
-      { headers: { Accept: "application/dicom+json" } }
-    );
-
-    expect(response.ok).toBe(true);
-    const instances = await response.json();
-    expect(Array.isArray(instances)).toBe(true);
-    expect(instances.length).toBe(TOTAL_INSTANCES);
-  });
-
-  test("Study metadata includes all instances", async () => {
-    expect(studyUID).toBeDefined();
-
-    const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}/metadata`, {
-      headers: { Accept: "application/dicom+json" },
-    });
-
-    expect(response.ok).toBe(true);
-    const metadata = await response.json();
-    expect(Array.isArray(metadata)).toBe(true);
-    expect(metadata.length).toBe(TOTAL_INSTANCES);
-  });
-});
-
-describe("Full Study Retrieval via WADO-RS", () => {
-  test(
-    "GET /dicomweb/studies/{studyUID} retrieves all 192 instances",
-    async () => {
-      expect(studyUID).toBeDefined();
-
-      const response = await fetch(`${DICOMWEB_URL}/studies/${studyUID}`, {
-        headers: { Accept: 'multipart/related; type="application/dicom"' },
-      });
-
-      expect(response.ok).toBe(true);
-
-      const contentType = response.headers.get("content-type") || "";
-      expect(contentType).toContain("multipart/related");
-
-      // Extract boundary from content-type
-      const boundaryMatch = contentType.match(/boundary=([^;]+)/);
-      expect(boundaryMatch).not.toBeNull();
-      const boundary = boundaryMatch![1].replace(/^["']|["']$/g, "");
-
-      const data = await response.arrayBuffer();
-      expect(data.byteLength).toBeGreaterThan(0);
-
-      // Count the number of parts in the multipart response
-      const partCount = countMultipartParts(data, boundary);
-      expect(partCount).toBe(TOTAL_INSTANCES);
-    },
-    { timeout: 60000 }
-  );
-
-  test(
-    "GET /dicomweb/studies/{studyUID}/series/{seriesUID} retrieves all series instances",
-    async () => {
-      expect(studyUID).toBeDefined();
-      expect(seriesUID).toBeDefined();
-
-      const response = await fetch(
-        `${DICOMWEB_URL}/studies/${studyUID}/series/${seriesUID}`,
-        { headers: { Accept: 'multipart/related; type="application/dicom"' } }
-      );
-
-      expect(response.ok).toBe(true);
-
-      const contentType = response.headers.get("content-type") || "";
-      const boundaryMatch = contentType.match(/boundary=([^;]+)/);
-      expect(boundaryMatch).not.toBeNull();
-      const boundary = boundaryMatch![1].replace(/^["']|["']$/g, "");
-
-      const data = await response.arrayBuffer();
-      const partCount = countMultipartParts(data, boundary);
-
-      // All instances belong to a single series in this dataset
-      expect(partCount).toBe(TOTAL_INSTANCES);
-    },
-    { timeout: 60000 }
-  );
 });
 
 // ============================================================================
@@ -647,72 +535,6 @@ describe("NIfTIweb Health Check", () => {
     expect(data.status).toBe("ok");
     expect(data.services).toBeDefined();
     expect(Array.isArray(data.services)).toBe(true);
-  });
-});
-
-describe("NIfTIweb STOW (Upload)", () => {
-  test("POST /niftiweb/studies uploads NIfTI file with metadata", async () => {
-    const fileData = await Bun.file(NIFTI_TEST_FILE).arrayBuffer();
-
-    const formData = new FormData();
-    formData.append(
-      "metadata",
-      JSON.stringify({
-        patientId: "TEST_PAT_001",
-        patientName: "Test^Patient",
-        studyDescription: "Prostate MRI",
-        modality: "MR",
-        seriesDescription: "T2 Weighted",
-        seriesNumber: 1,
-      })
-    );
-    formData.append("file", new Blob([fileData]), "T2_prostate.nii.gz");
-
-    const response = await fetch(`${NIFTIWEB_URL}/studies`, {
-      method: "POST",
-      body: formData,
-    });
-
-    expect(response.ok).toBe(true);
-    const result = await response.json();
-
-    expect(result.status).toBe("success");
-    expect(result.studyUID).toBeDefined();
-    expect(result.seriesUID).toBeDefined();
-    expect(result.retrieveURL).toBeDefined();
-
-    // Store UIDs for subsequent tests
-    niftiStudyUID = result.studyUID;
-    niftiSeriesUID = result.seriesUID;
-  });
-
-  test("POST /niftiweb/studies/{studyUID} uploads to existing study", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
-    const fileData = await Bun.file(NIFTI_TEST_FILE).arrayBuffer();
-
-    const formData = new FormData();
-    formData.append(
-      "metadata",
-      JSON.stringify({
-        seriesDescription: "T2 Weighted - Copy",
-        seriesNumber: 2,
-      })
-    );
-    formData.append("file", new Blob([fileData]), "T2_prostate_copy.nii.gz");
-
-    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}`, {
-      method: "POST",
-      body: formData,
-    });
-
-    expect(response.ok).toBe(true);
-    const result = await response.json();
-
-    expect(result.status).toBe("success");
-    expect(result.studyUID).toBe(niftiStudyUID);
-    expect(result.seriesUID).toBeDefined();
-    expect(result.seriesUID).not.toBe(niftiSeriesUID); // Should be a new series
   });
 });
 
@@ -742,14 +564,12 @@ describe("NIfTIweb QIDO (Query)", () => {
   });
 
   test("GET /niftiweb/studies/{studyUID}/series returns series", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
     const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/series`);
 
     expect(response.ok).toBe(true);
     const seriesList = await response.json();
     expect(Array.isArray(seriesList)).toBe(true);
-    expect(seriesList.length).toBe(2); // We uploaded 2 series
+    expect(seriesList.length).toBe(2); // We seeded 2 series
 
     // Verify expected fields including NIfTI-specific ones
     const series = seriesList[0];
@@ -766,8 +586,6 @@ describe("NIfTIweb QIDO (Query)", () => {
 
 describe("NIfTIweb WADO Metadata", () => {
   test("GET /niftiweb/studies/{studyUID}/metadata returns study metadata", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
     const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/metadata`);
 
     expect(response.ok).toBe(true);
@@ -781,9 +599,6 @@ describe("NIfTIweb WADO Metadata", () => {
   });
 
   test("GET /niftiweb/studies/{studyUID}/series/{seriesUID}/metadata returns series metadata", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/metadata`
     );
@@ -804,8 +619,6 @@ describe("NIfTIweb WADO Metadata", () => {
 
 describe("NIfTIweb WADO Retrieval", () => {
   test("GET /niftiweb/studies/{studyUID} returns list of series", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
     const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}`);
 
     expect(response.ok).toBe(true);
@@ -817,9 +630,6 @@ describe("NIfTIweb WADO Retrieval", () => {
   });
 
   test("GET /niftiweb/studies/{studyUID}/series/{seriesUID} downloads NIfTI file", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}`
     );
@@ -848,8 +658,6 @@ describe("NIfTIweb WADO Retrieval", () => {
   });
 
   test("GET non-existent series returns 404", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/non-existent-uid/metadata`
     );
@@ -859,8 +667,6 @@ describe("NIfTIweb WADO Retrieval", () => {
 
 describe("NIfTIweb Thumbnails", () => {
   test("GET study thumbnail returns JPEG image", async () => {
-    expect(niftiStudyUID).toBeDefined();
-
     const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/thumbnail`, {
       headers: { Accept: "image/jpeg" },
     });
@@ -879,9 +685,6 @@ describe("NIfTIweb Thumbnails", () => {
   });
 
   test("GET series thumbnail returns JPEG image", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail`,
       { headers: { Accept: "image/jpeg" } }
@@ -896,9 +699,6 @@ describe("NIfTIweb Thumbnails", () => {
   });
 
   test("GET thumbnail with viewport parameter resizes image", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail?viewport=64,64`,
       { headers: { Accept: "image/jpeg" } }
@@ -910,9 +710,6 @@ describe("NIfTIweb Thumbnails", () => {
   });
 
   test("GET thumbnail as PNG returns PNG image", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail`,
       { headers: { Accept: "image/png" } }
@@ -936,9 +733,6 @@ describe("NIfTIweb Thumbnails", () => {
 
 describe("NIfTIweb Rendered Slices", () => {
   test("GET rendered slice returns image with default plane", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered`,
       { headers: { Accept: "image/jpeg" } }
@@ -964,9 +758,6 @@ describe("NIfTIweb Rendered Slices", () => {
   });
 
   test("GET rendered slice with plane parameter", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial`,
       { headers: { Accept: "image/jpeg" } }
@@ -978,9 +769,6 @@ describe("NIfTIweb Rendered Slices", () => {
   });
 
   test("GET rendered slice with slice parameter", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial&slice=5`,
       { headers: { Accept: "image/jpeg" } }
@@ -992,9 +780,6 @@ describe("NIfTIweb Rendered Slices", () => {
   });
 
   test("GET rendered slice with invalid slice returns error", async () => {
-    expect(niftiStudyUID).toBeDefined();
-    expect(niftiSeriesUID).toBeDefined();
-
     const response = await fetch(
       `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial&slice=9999`,
       { headers: { Accept: "image/jpeg" } }

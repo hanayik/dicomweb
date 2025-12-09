@@ -15,13 +15,18 @@ import {
 import { createPreparedStatements } from "./queries";
 import { createNiftiPreparedStatements } from "./nifti-queries";
 
-// Delete existing database file to start fresh each time
-if (existsSync(DB_PATH)) {
+// Check if we should preserve existing database (for testing with pre-seeded data)
+const preserveDb = process.env.PRESERVE_DB === "true";
+
+// Delete existing database file to start fresh each time (unless PRESERVE_DB is set)
+if (!preserveDb && existsSync(DB_PATH)) {
   unlinkSync(DB_PATH);
   // Also remove WAL files if they exist
   if (existsSync(`${DB_PATH}-shm`)) unlinkSync(`${DB_PATH}-shm`);
   if (existsSync(`${DB_PATH}-wal`)) unlinkSync(`${DB_PATH}-wal`);
   console.log("Deleted existing database file");
+} else if (preserveDb && existsSync(DB_PATH)) {
+  console.log("Preserving existing database (PRESERVE_DB=true)");
 }
 
 // Create database

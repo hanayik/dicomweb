@@ -12,9 +12,12 @@ export async function initializeDecoder(): Promise<void> {
   if (decoderInitialized) return;
 
   try {
-    await NativePixelDecoder.initializeAsync({
-      webAssemblyModulePathOrUrl: wasmDataUrl,
-    });
+    // In compiled mode, wasmDataUrl contains the embedded wasm as a data URL
+    // In dev mode, wasmDataUrl is undefined and we let dcmjs-imaging use default path resolution
+    const options = wasmDataUrl
+      ? { webAssemblyModulePathOrUrl: wasmDataUrl }
+      : undefined;
+    await NativePixelDecoder.initializeAsync(options);
     decoderInitialized = true;
     console.log("DICOM image decoder initialized");
   } catch (error) {
