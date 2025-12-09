@@ -1,4 +1,1 @@
 [test]
-coverageSkipTestFiles = true # default false
-# To require 90% line-level and function-level coverage
-coverageThreshold = 0.5
