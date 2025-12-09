@@ -18,6 +18,14 @@ bun install
 bun run dev
 ```
 
+## Build
+
+```bash
+# outputs a single-file-executable in the current directory
+# named dicomweb-server
+bun run build
+```
+
 ## Test
 
 ```bash
@@ -38,6 +46,58 @@ src/
     ├── dicomweb/     # DICOMweb REST API (QIDO-RS, WADO-RS, STOW-RS)
     └── niftiweb/     # NIfTI REST API (Query, Retrieve, Store, Thumbnails)
 ```
+
+## Building a Standalone Executable
+
+```bash
+bun run build
+```
+
+This creates a single `dicomweb-server` executable that can be distributed without requiring Bun or Node.js to be installed.
+
+### WebAssembly Embedding for Compiled Executables
+
+The `dcmjs-imaging` library uses WebAssembly for DICOM image decoding (JPEG, JPEG 2000, etc.). When running with `bun run dev`, the library loads the `.wasm` file from `node_modules` using Node.js's `fs` module (via Bun's Node API). However, **compiled Bun executables cannot use `require('fs')`** - attempting to do so results in:
+
+```
+ReferenceError: require is not defined
+```
+
+To solve this, the WebAssembly module is embedded directly into the executable using `src/wasm-loader.ts`:
+
+**How it works:**
+
+1. **Embed the wasm file** using Bun's `type: "file"` import attribute:
+   ```typescript
+   import wasmPath from "../node_modules/dcmjs-imaging/build/dcmjs-native-codecs.wasm" with { type: "file" };
+   ```
+   This embeds the file into the executable and returns a virtual path that `Bun.file()` can read.
+
+2. **Load at startup** using `Bun.file()` which works with Bun's virtual filesystem (`$bunfs`):
+   ```typescript
+   const file = Bun.file(wasmPath);
+   const arrayBuffer = await file.arrayBuffer();
+   wasmBuffer = Buffer.from(arrayBuffer);
+   ```
+
+3. **Shim Node.js modules** that `dcmjs-imaging` expects (`fs` and `path`):
+   ```typescript
+   globalThis.require = (moduleName: string) => {
+     if (moduleName === "fs") {
+       return {
+         promises: {
+           readFile: async (path) => wasmBuffer  // Return embedded bytes
+         }
+       };
+     }
+     // ... handle 'path' module
+   };
+   ```
+
+4. **Import the loader first** in `src/index.ts` to ensure shims are set up before `dcmjs-imaging` loads:
+   ```typescript
+   import "./wasm-loader";  // Must be first!
+   ```
 
 ## DICOMweb API
 

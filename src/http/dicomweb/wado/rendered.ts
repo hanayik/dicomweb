@@ -3,6 +3,7 @@
 import { DicomImage, NativePixelDecoder } from "dcmjs-imaging";
 import sharp from "sharp";
 import { DEFAULT_JPEG_QUALITY } from "../constants";
+import { wasmDataUrl } from "../../../wasm-loader";
 
 let decoderInitialized = false;
 
@@ -11,7 +12,9 @@ export async function initializeDecoder(): Promise<void> {
   if (decoderInitialized) return;
 
   try {
-    await NativePixelDecoder.initializeAsync();
+    await NativePixelDecoder.initializeAsync({
+      webAssemblyModulePathOrUrl: wasmDataUrl,
+    });
     decoderInitialized = true;
     console.log("DICOM image decoder initialized");
   } catch (error) {

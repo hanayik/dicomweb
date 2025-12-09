@@ -1,5 +1,8 @@
 // Main entry point - starts both DICOM and HTTP servers
 
+// IMPORTANT: Import wasm-loader first to set up shims before dcmjs-imaging loads
+import "./wasm-loader";
+
 import { db } from "./db";
 import { initializeDicomServer } from "./dicom";
 import { startHttpServer } from "./http";
