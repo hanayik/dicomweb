@@ -45,7 +45,9 @@ export async function renderInstance(
   // Create DicomImage and render
   const dicomImage = new DicomImage(fileBuffer);
 
-  const renderOptions: { frame?: number } = {};
+  const renderOptions: { frame?: number; renderOverlays?: boolean } = {
+    renderOverlays: false,
+  };
   if (frame !== undefined && frame >= 0) {
     renderOptions.frame = frame;
   }
@@ -83,7 +85,7 @@ export async function renderFrames(
   const results: RenderResult[] = [];
 
   for (const frame of frameNumbers) {
-    const renderResult = dicomImage.render({ frame: frame - 1 }); // Frames are 1-indexed in DICOM
+    const renderResult = dicomImage.render({ frame: frame - 1, renderOverlays: false }); // Frames are 1-indexed in DICOM
     const { pixels, width, height } = renderResult;
 
     const imageBuffer = await convertToImage(

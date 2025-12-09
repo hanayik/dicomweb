@@ -78,6 +78,20 @@ export const dicomwebRoutes = {
   "/dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/frames/:frameList/rendered": {
     GET: wadoRoutes.renderFrames,
   },
+
+  // WADO-RS: Thumbnails
+  "/dicomweb/studies/:studyUID/thumbnail": {
+    GET: wadoRoutes.studyThumbnail,
+  },
+  "/dicomweb/studies/:studyUID/series/:seriesUID/thumbnail": {
+    GET: wadoRoutes.seriesThumbnail,
+  },
+  "/dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/thumbnail": {
+    GET: wadoRoutes.instanceThumbnail,
+  },
+  "/dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/frames/:frameList/thumbnail": {
+    GET: wadoRoutes.frameThumbnail,
+  },
 };
 
 // Re-export individual route groups for flexibility

@@ -24,6 +24,7 @@ import {
   parseFrameList,
   isDecoderReady,
 } from "./rendered";
+import { thumbnailRoutes } from "./thumbnail";
 import { getBaseUrl } from "../index";
 
 // Get instance record from database
@@ -440,4 +441,5 @@ export const wadoRoutes = {
   retrieveSeriesMetadata,
   renderInstance: renderInstanceEndpoint,
   renderFrames: renderFramesEndpoint,
+  ...thumbnailRoutes,
 };

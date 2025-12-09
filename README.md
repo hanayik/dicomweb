@@ -57,6 +57,10 @@ curl http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/instan
 # Retrieve rendered image (JPEG/PNG)
 curl -H "Accept: image/jpeg" \
   http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/instances/{sopUID}/rendered
+
+# Retrieve thumbnails (scaled images)
+curl "http://localhost:3000/dicomweb/studies/{studyUID}/thumbnail?viewport=100,100"
+curl "http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/thumbnail?viewport=100,100"
 ```
 
 ### STOW-RS (Store)
@@ -102,6 +106,13 @@ bun run scripts/dicomweb-retrieve.ts instance {studyUID} {seriesUID} {sopUID} --
 # Store (STOW-RS)
 bun run scripts/dicomweb-store.ts ./image.dcm
 bun run scripts/dicomweb-store.ts ./dicom-folder/
+
+# Thumbnails
+bun run scripts/dicomweb-thumbnail.ts study {studyUID}
+bun run scripts/dicomweb-thumbnail.ts study {studyUID} --viewport=100,100
+bun run scripts/dicomweb-thumbnail.ts series {studyUID} {seriesUID} --viewport=200,200
+bun run scripts/dicomweb-thumbnail.ts instance {studyUID} {seriesUID} {sopUID}
+bun run scripts/dicomweb-thumbnail.ts frame {studyUID} {seriesUID} {sopUID} 1 --viewport=64,64
 ```
 
 ### DIMSE Client Scripts
@@ -139,3 +150,7 @@ bun run scripts/store-scu.ts ./dicom-folder/
 | `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}` | GET | WADO-RS | Retrieve instance |
 | `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/metadata` | GET | WADO-RS | Instance metadata |
 | `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/rendered` | GET | WADO-RS | Rendered image |
+| `/dicomweb/studies/{uid}/thumbnail` | GET | WADO-RS | Study thumbnail |
+| `/dicomweb/studies/{uid}/series/{uid}/thumbnail` | GET | WADO-RS | Series thumbnail |
+| `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/thumbnail` | GET | WADO-RS | Instance thumbnail |
+| `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/frames/{frame}/thumbnail` | GET | WADO-RS | Frame thumbnail |
