@@ -234,3 +234,4 @@ Objects are returned in their original transfer syntax (no transcoding).
 | `HTTP_PORT` | 3000 | HTTP server port |
 | `DICOM_PORT` | 11112 | DIMSE protocol port |
 | `AE_TITLE` | DICOM_SCP | Application Entity title |
+| `RESET_DB` | false | Delete and recreate database on startup |

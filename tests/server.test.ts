@@ -1,7 +1,14 @@
 // Integration tests for DICOM server (both HTTP/DICOMweb and DIMSE protocols)
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { resolve } from "path";
-import { seedDicomDatabase, seedNiftiDatabase, type SeedResult } from "./seed-db";
+import {
+  seedDicomDatabase,
+  seedNiftiDatabase,
+  TEST_DB_PATH,
+  TEST_STORAGE_PATH,
+  TEST_NIFTI_STORAGE_PATH,
+  type SeedResult,
+} from "./seed-db";
 
 const dcmjsDimse = require("dcmjs-dimse");
 const { Client } = dcmjsDimse;
@@ -71,14 +78,16 @@ beforeAll(async () => {
 
   console.log("NIfTI database seeded");
 
-  // Start the server with PRESERVE_DB=true to use our seeded database
+  // Start the server pointing to the test database and storage paths
   server = Bun.spawn(["bun", "run", "src/index.ts"], {
     cwd: resolve(__dirname, ".."),
     stdout: "pipe",
     stderr: "pipe",
     env: {
       ...process.env,
-      PRESERVE_DB: "true",
+      TEST_DB_PATH,
+      TEST_STORAGE_PATH,
+      TEST_NIFTI_STORAGE_PATH,
     },
   });
 

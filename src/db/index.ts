@@ -15,18 +15,22 @@ import {
 import { createPreparedStatements } from "./queries";
 import { createNiftiPreparedStatements } from "./nifti-queries";
 
-// Check if we should preserve existing database (for testing with pre-seeded data)
-const preserveDb = process.env.PRESERVE_DB === "true";
+// Check if we should reset the database (delete and recreate)
+// Default behavior: preserve existing database
+// Set RESET_DB=true to delete and recreate the database on startup
+const resetDb = process.env.RESET_DB === "true";
 
-// Delete existing database file to start fresh each time (unless PRESERVE_DB is set)
-if (!preserveDb && existsSync(DB_PATH)) {
+// Only delete database if RESET_DB is explicitly set to true
+if (resetDb && existsSync(DB_PATH)) {
   unlinkSync(DB_PATH);
   // Also remove WAL files if they exist
   if (existsSync(`${DB_PATH}-shm`)) unlinkSync(`${DB_PATH}-shm`);
   if (existsSync(`${DB_PATH}-wal`)) unlinkSync(`${DB_PATH}-wal`);
-  console.log("Deleted existing database file");
-} else if (preserveDb && existsSync(DB_PATH)) {
-  console.log("Preserving existing database (PRESERVE_DB=true)");
+  console.log("Deleted existing database file (RESET_DB=true)");
+} else if (existsSync(DB_PATH)) {
+  console.log("Using existing database");
+} else {
+  console.log("Creating new database");
 }
 
 // Create database

@@ -37,7 +37,7 @@ bun test             # Run tests
 - `wado/`: Retrieve service - returns DICOM files, metadata, or rendered images
 - `stow/`: Store service - parses multipart DICOM, stores to disk/database
 
-**Database**: SQLite via `bun:sqlite` with three tables (studies, series, instances). Database is recreated fresh on each server start.
+**Database**: SQLite via `bun:sqlite` with three tables (studies, series, instances). Database is preserved between server restarts by default. Set `RESET_DB=true` to delete and recreate the database on startup.
 
 **Image Rendering**: `dcmjs-imaging.NativePixelDecoder` must be initialized at startup before any rendered output requests.
 
@@ -55,3 +55,7 @@ bun test             # Run tests
 | `DICOM_PORT` | 11112 | DIMSE listener port |
 | `HTTP_PORT` | 3000 | REST API port |
 | `AE_TITLE` | DICOM_SCP | Application Entity title |
+| `RESET_DB` | false | Set to "true" to delete and recreate database on startup |
+| `TEST_DB_PATH` | dicom.sqlite | Override database file path (used by tests) |
+| `TEST_STORAGE_PATH` | ./dicom-files | Override DICOM storage directory (used by tests) |
+| `TEST_NIFTI_STORAGE_PATH` | ./nifti-files | Override NIfTI storage directory (used by tests) |

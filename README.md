@@ -278,6 +278,7 @@ bun run scripts/store-scu.ts ./dicom-folder/
 | `DICOM_PORT` | 11112 | DIMSE listener port |
 | `HTTP_PORT` | 3000 | REST API port |
 | `AE_TITLE` | DICOM_SCP | Application Entity title |
+| `RESET_DB` | false | Set to "true" to delete and recreate database on startup |
 | `DICOMWEB_URL` | http://localhost:3000/dicomweb | Base URL for scripts |
 | `OUTPUT_DIR` | ./retrieved | Output directory for retrieved files |
 

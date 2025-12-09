@@ -38,6 +38,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 dicom-files/
 nifti-files/
+test-dicom-files/
+test-nifti-files/
 test-data/
 retrieved/
 *.sqlite

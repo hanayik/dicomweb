@@ -9,9 +9,10 @@ import dcmjs from "dcmjs";
 
 const { DicomMessage } = dcmjs.data;
 
-const DB_PATH = "dicom.sqlite";
-const STORAGE_PATH = "./dicom-files";
-const NIFTI_STORAGE_PATH = "./nifti-files";
+// Test database paths - separate from production database
+const DB_PATH = "test.dicom.sqlite";
+const STORAGE_PATH = "./test-dicom-files";
+const NIFTI_STORAGE_PATH = "./test-nifti-files";
 
 // DICOM schema
 const CREATE_STUDIES_TABLE = `
@@ -455,5 +456,8 @@ export async function seedNiftiDatabase(
   return { studyUid: userMetadata.studyUid, seriesUid: userMetadata.seriesUid };
 }
 
-// Export cleanup function for use in tests
+// Export cleanup function and paths for use in tests
 export { cleanUp };
+export const TEST_DB_PATH = DB_PATH;
+export const TEST_STORAGE_PATH = STORAGE_PATH;
+export const TEST_NIFTI_STORAGE_PATH = NIFTI_STORAGE_PATH;
