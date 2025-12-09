@@ -51,3 +51,48 @@ export const CREATE_INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_studies_accession ON studies(accession_number)",
   "CREATE INDEX IF NOT EXISTS idx_series_modality ON series(modality)",
 ];
+
+// NIfTI tables
+
+export const CREATE_NIFTI_STUDIES_TABLE = `
+  CREATE TABLE IF NOT EXISTS nifti_studies (
+    study_uid TEXT PRIMARY KEY,
+    patient_id TEXT,
+    patient_name TEXT,
+    study_date TEXT,
+    study_description TEXT,
+    accession_number TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )
+`;
+
+export const CREATE_NIFTI_SERIES_TABLE = `
+  CREATE TABLE IF NOT EXISTS nifti_series (
+    series_uid TEXT PRIMARY KEY,
+    study_uid TEXT NOT NULL,
+    modality TEXT,
+    series_number INTEGER,
+    series_description TEXT,
+    dim_x INTEGER,
+    dim_y INTEGER,
+    dim_z INTEGER,
+    dim_t INTEGER,
+    pix_dim_x REAL,
+    pix_dim_y REAL,
+    pix_dim_z REAL,
+    datatype INTEGER,
+    is_compressed INTEGER,
+    file_path TEXT NOT NULL,
+    original_filename TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (study_uid) REFERENCES nifti_studies(study_uid)
+  )
+`;
+
+export const CREATE_NIFTI_INDEXES = [
+  "CREATE INDEX IF NOT EXISTS idx_nifti_series_study ON nifti_series(study_uid)",
+  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient ON nifti_studies(patient_id)",
+  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient_name ON nifti_studies(patient_name)",
+  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_study_date ON nifti_studies(study_date)",
+  "CREATE INDEX IF NOT EXISTS idx_nifti_series_modality ON nifti_series(modality)",
+];

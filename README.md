@@ -1,6 +1,10 @@
 # dicomweb-via-dimse-test
 
-A DICOM server built with Bun that supports both traditional DIMSE protocol and DICOMweb (REST) APIs. Receives DICOM images via C-STORE or STOW-RS and provides QIDO-RS/WADO-RS for querying and retrieval.
+A DICOM server built with Bun that supports both traditional DIMSE protocol and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research settings.
+
+**DICOM:** Receives DICOM images via C-STORE or STOW-RS and provides QIDO-RS/WADO-RS for querying and retrieval.
+
+**NIfTI:** Accepts NIfTI files (.nii/.nii.gz) with user-supplied metadata and provides similar query/retrieve/thumbnail functionality.
 
 ## Install
 
@@ -28,10 +32,11 @@ Tests start the server and run integration tests against both DIMSE and HTTP/DIC
 src/
 ├── index.ts          # Entry point
 ├── config.ts         # Environment configuration
-├── db/               # SQLite database (studies, series, instances)
+├── db/               # SQLite database (DICOM + NIfTI tables)
 ├── dicom/            # DIMSE protocol handling (C-ECHO, C-STORE)
 └── http/
-    └── dicomweb/     # DICOMweb REST API (QIDO-RS, WADO-RS, STOW-RS)
+    ├── dicomweb/     # DICOMweb REST API (QIDO-RS, WADO-RS, STOW-RS)
+    └── niftiweb/     # NIfTI REST API (Query, Retrieve, Store, Thumbnails)
 ```
 
 ## DICOMweb API
@@ -79,6 +84,75 @@ curl -X POST \
   -H "Content-Type: multipart/related; type=application/dicom; boundary=myboundary" \
   --data-binary @multipart-body.bin \
   http://localhost:3000/dicomweb/studies
+```
+
+## NIfTIweb API
+
+NIfTI files use a simpler hierarchy: Study → Series (one NIfTI file per series). Since NIfTI files don't contain DICOM-style metadata, you supply metadata during upload.
+
+### Upload (Store)
+
+```bash
+# Upload a NIfTI file with metadata
+curl -X POST \
+  -F 'metadata={"patientId":"PAT001","patientName":"Doe^John","studyDescription":"Brain MRI","modality":"MR"}' \
+  -F 'file=@brain.nii.gz' \
+  http://localhost:3000/niftiweb/studies
+
+# Upload to existing study
+curl -X POST \
+  -F 'metadata={"seriesDescription":"T1 MPRAGE"}' \
+  -F 'file=@t1.nii.gz' \
+  http://localhost:3000/niftiweb/studies/{studyUID}
+```
+
+**Metadata fields** (all optional, UIDs auto-generated if not provided):
+- `studyUID`, `seriesUID` - Identifiers
+- `patientId`, `patientName` - Patient info
+- `studyDate`, `studyDescription`, `accessionNumber` - Study info
+- `modality`, `seriesNumber`, `seriesDescription` - Series info
+
+### Query (Search)
+
+```bash
+# Search studies
+curl http://localhost:3000/niftiweb/studies
+
+# Search with filters
+curl "http://localhost:3000/niftiweb/studies?PatientName=Doe*&Modality=MR"
+
+# Search series in a study
+curl http://localhost:3000/niftiweb/studies/{studyUID}/series
+```
+
+### Retrieve
+
+```bash
+# Get study metadata
+curl http://localhost:3000/niftiweb/studies/{studyUID}/metadata
+
+# Get series metadata (includes dimensions, voxel sizes)
+curl http://localhost:3000/niftiweb/studies/{studyUID}/series/{seriesUID}/metadata
+
+# Download NIfTI file
+curl -o volume.nii.gz \
+  http://localhost:3000/niftiweb/studies/{studyUID}/series/{seriesUID}
+```
+
+### Thumbnails & Rendered Slices
+
+```bash
+# Study thumbnail (middle slice of middle series)
+curl http://localhost:3000/niftiweb/studies/{studyUID}/thumbnail -o thumb.jpg
+
+# Series thumbnail with viewport
+curl "http://localhost:3000/niftiweb/studies/{studyUID}/series/{seriesUID}/thumbnail?viewport=128,128" -o thumb.jpg
+
+# Rendered slice with plane and slice selection
+curl "http://localhost:3000/niftiweb/studies/{studyUID}/series/{seriesUID}/rendered?plane=axial&slice=50" -o slice.jpg
+
+# Available planes: axial, coronal, sagittal (auto-selects highest resolution if omitted)
+# Slice defaults to middle slice if not specified
 ```
 
 ## DIMSE Operations
@@ -162,3 +236,25 @@ bun run scripts/store-scu.ts ./dicom-folder/
 | `/dicomweb/studies/{uid}/series/{uid}/thumbnail` | GET | WADO-RS | Series thumbnail |
 | `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/thumbnail` | GET | WADO-RS | Instance thumbnail |
 | `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/frames/{frame}/thumbnail` | GET | WADO-RS | Frame thumbnail |
+
+## NIfTIweb Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/niftiweb` | GET | Health check |
+| `/niftiweb/studies` | GET | Search studies |
+| `/niftiweb/studies` | POST | Upload NIfTI file |
+| `/niftiweb/studies/{studyUID}` | GET | Get study info |
+| `/niftiweb/studies/{studyUID}` | POST | Upload to existing study |
+| `/niftiweb/studies/{studyUID}/series` | GET | Search series |
+| `/niftiweb/studies/{studyUID}/metadata` | GET | Study metadata (JSON) |
+| `/niftiweb/studies/{studyUID}/thumbnail` | GET | Study thumbnail |
+| `/niftiweb/studies/{studyUID}/series/{seriesUID}` | GET | Download NIfTI file |
+| `/niftiweb/studies/{studyUID}/series/{seriesUID}/metadata` | GET | Series metadata (JSON) |
+| `/niftiweb/studies/{studyUID}/series/{seriesUID}/thumbnail` | GET | Series thumbnail |
+| `/niftiweb/studies/{studyUID}/series/{seriesUID}/rendered` | GET | Rendered slice |
+
+**Query parameters for thumbnails/rendered:**
+- `plane` - `axial`, `coronal`, or `sagittal` (auto-selects highest resolution)
+- `slice` - Slice index (defaults to middle)
+- `viewport` - Dimensions like `256,256`

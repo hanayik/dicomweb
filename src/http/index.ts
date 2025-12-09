@@ -2,6 +2,7 @@
 
 import { HTTP_PORT } from "../config";
 import { dicomwebRoutes } from "./dicomweb";
+import { niftiwebRoutes } from "./niftiweb";
 
 // Health check endpoint
 const healthRoute = new Response("OK");
@@ -12,6 +13,7 @@ export function startHttpServer() {
     routes: {
       "/health": healthRoute,
       ...dicomwebRoutes,
+      ...niftiwebRoutes,
     },
     // Fallback for unmatched routes
     fetch(req) {
@@ -21,5 +23,6 @@ export function startHttpServer() {
 
   console.log(`HTTP API listening on port ${HTTP_PORT}`);
   console.log(`DICOMweb endpoints available at /dicomweb/*`);
+  console.log(`NIfTIweb endpoints available at /niftiweb/*`);
   return server;
 }

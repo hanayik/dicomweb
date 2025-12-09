@@ -8,8 +8,12 @@ import {
   CREATE_SERIES_TABLE,
   CREATE_INSTANCES_TABLE,
   CREATE_INDEXES,
+  CREATE_NIFTI_STUDIES_TABLE,
+  CREATE_NIFTI_SERIES_TABLE,
+  CREATE_NIFTI_INDEXES,
 } from "./schema";
 import { createPreparedStatements } from "./queries";
+import { createNiftiPreparedStatements } from "./nifti-queries";
 
 // Delete existing database file to start fresh each time
 if (existsSync(DB_PATH)) {
@@ -36,8 +40,22 @@ for (const index of CREATE_INDEXES) {
   db.run(index);
 }
 
+// Create NIfTI tables
+db.run(CREATE_NIFTI_STUDIES_TABLE);
+db.run(CREATE_NIFTI_SERIES_TABLE);
+
+// Create NIfTI indexes
+for (const index of CREATE_NIFTI_INDEXES) {
+  db.run(index);
+}
+
 // Export prepared statements
 export const preparedStatements = createPreparedStatements(db);
 export const { insertDicomMetadata } = preparedStatements;
 
+// Export NIfTI prepared statements
+export const niftiPreparedStatements = createNiftiPreparedStatements(db);
+export const { insertNiftiMetadata } = niftiPreparedStatements;
+
 export type { DicomMetadata } from "./queries";
+export type { NiftiMetadata, NiftiStudyMetadata, NiftiSeriesMetadata } from "./nifti-queries";

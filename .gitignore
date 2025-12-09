@@ -37,6 +37,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 !.pixi/config.toml
 
 dicom-files/
+nifti-files/
 test-data/
 retrieved/
 *.sqlite

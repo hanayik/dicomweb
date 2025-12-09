@@ -11,9 +11,11 @@ const HTTP_PORT = 3000;
 const DIMSE_PORT = 11112;
 const BASE_URL = `http://localhost:${HTTP_PORT}`;
 const DICOMWEB_URL = `${BASE_URL}/dicomweb`;
+const NIFTIWEB_URL = `${BASE_URL}/niftiweb`;
 const TEST_FILE = resolve(__dirname, "../test-data/T1-brain/0001.dcm");
 const TEST_FILE_2 = resolve(__dirname, "../test-data/T1-brain/0002.dcm");
 const TEST_DATA_DIR = resolve(__dirname, "../test-data/T1-brain");
+const NIFTI_TEST_FILE = resolve(__dirname, "../test-data/nifti/T2_prostate.nii.gz");
 const TOTAL_INSTANCES = 192; // Total number of DICOM files in the T1-brain study
 
 let server: ReturnType<typeof Bun.spawn>;
@@ -22,6 +24,10 @@ let server: ReturnType<typeof Bun.spawn>;
 let studyUID: string;
 let seriesUID: string;
 let instanceUID: string;
+
+// Store NIfTI UIDs discovered during tests
+let niftiStudyUID: string;
+let niftiSeriesUID: string;
 
 beforeAll(async () => {
   // Start the server
@@ -627,4 +633,375 @@ describe("Full Study Retrieval via WADO-RS", () => {
     },
     { timeout: 60000 }
   );
+});
+
+// ============================================================================
+// NIfTIweb Tests
+// ============================================================================
+
+describe("NIfTIweb Health Check", () => {
+  test("GET /niftiweb returns services list", async () => {
+    const response = await fetch(NIFTIWEB_URL);
+    expect(response.ok).toBe(true);
+    const data = await response.json();
+    expect(data.status).toBe("ok");
+    expect(data.services).toBeDefined();
+    expect(Array.isArray(data.services)).toBe(true);
+  });
+});
+
+describe("NIfTIweb STOW (Upload)", () => {
+  test("POST /niftiweb/studies uploads NIfTI file with metadata", async () => {
+    const fileData = await Bun.file(NIFTI_TEST_FILE).arrayBuffer();
+
+    const formData = new FormData();
+    formData.append(
+      "metadata",
+      JSON.stringify({
+        patientId: "TEST_PAT_001",
+        patientName: "Test^Patient",
+        studyDescription: "Prostate MRI",
+        modality: "MR",
+        seriesDescription: "T2 Weighted",
+        seriesNumber: 1,
+      })
+    );
+    formData.append("file", new Blob([fileData]), "T2_prostate.nii.gz");
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies`, {
+      method: "POST",
+      body: formData,
+    });
+
+    expect(response.ok).toBe(true);
+    const result = await response.json();
+
+    expect(result.status).toBe("success");
+    expect(result.studyUID).toBeDefined();
+    expect(result.seriesUID).toBeDefined();
+    expect(result.retrieveURL).toBeDefined();
+
+    // Store UIDs for subsequent tests
+    niftiStudyUID = result.studyUID;
+    niftiSeriesUID = result.seriesUID;
+  });
+
+  test("POST /niftiweb/studies/{studyUID} uploads to existing study", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const fileData = await Bun.file(NIFTI_TEST_FILE).arrayBuffer();
+
+    const formData = new FormData();
+    formData.append(
+      "metadata",
+      JSON.stringify({
+        seriesDescription: "T2 Weighted - Copy",
+        seriesNumber: 2,
+      })
+    );
+    formData.append("file", new Blob([fileData]), "T2_prostate_copy.nii.gz");
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}`, {
+      method: "POST",
+      body: formData,
+    });
+
+    expect(response.ok).toBe(true);
+    const result = await response.json();
+
+    expect(result.status).toBe("success");
+    expect(result.studyUID).toBe(niftiStudyUID);
+    expect(result.seriesUID).toBeDefined();
+    expect(result.seriesUID).not.toBe(niftiSeriesUID); // Should be a new series
+  });
+});
+
+describe("NIfTIweb QIDO (Query)", () => {
+  test("GET /niftiweb/studies returns studies", async () => {
+    const response = await fetch(`${NIFTIWEB_URL}/studies`);
+
+    expect(response.ok).toBe(true);
+    const studies = await response.json();
+    expect(Array.isArray(studies)).toBe(true);
+    expect(studies.length).toBeGreaterThan(0);
+
+    // Verify expected fields
+    const study = studies[0];
+    expect(study.studyUID).toBeDefined();
+    expect(study.retrieveURL).toBeDefined();
+  });
+
+  test("GET /niftiweb/studies with filters returns filtered results", async () => {
+    const response = await fetch(`${NIFTIWEB_URL}/studies?PatientID=TEST_PAT_001`);
+
+    expect(response.ok).toBe(true);
+    const studies = await response.json();
+    expect(Array.isArray(studies)).toBe(true);
+    expect(studies.length).toBeGreaterThan(0);
+    expect(studies[0].patientId).toBe("TEST_PAT_001");
+  });
+
+  test("GET /niftiweb/studies/{studyUID}/series returns series", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/series`);
+
+    expect(response.ok).toBe(true);
+    const seriesList = await response.json();
+    expect(Array.isArray(seriesList)).toBe(true);
+    expect(seriesList.length).toBe(2); // We uploaded 2 series
+
+    // Verify expected fields including NIfTI-specific ones
+    const series = seriesList[0];
+    expect(series.seriesUID).toBeDefined();
+    expect(series.dimensions).toBeDefined();
+    expect(series.dimensions.x).toBeGreaterThan(0);
+    expect(series.dimensions.y).toBeGreaterThan(0);
+    expect(series.dimensions.z).toBeGreaterThan(0);
+    expect(series.voxelSize).toBeDefined();
+    expect(series.datatype).toBeDefined();
+    expect(series.datatypeName).toBeDefined();
+  });
+});
+
+describe("NIfTIweb WADO Metadata", () => {
+  test("GET /niftiweb/studies/{studyUID}/metadata returns study metadata", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/metadata`);
+
+    expect(response.ok).toBe(true);
+    const metadata = await response.json();
+
+    expect(metadata.studyUID).toBe(niftiStudyUID);
+    expect(metadata.patientId).toBe("TEST_PAT_001");
+    expect(metadata.patientName).toBe("Test^Patient");
+    expect(metadata.studyDescription).toBe("Prostate MRI");
+    expect(metadata.seriesCount).toBe(2);
+  });
+
+  test("GET /niftiweb/studies/{studyUID}/series/{seriesUID}/metadata returns series metadata", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/metadata`
+    );
+
+    expect(response.ok).toBe(true);
+    const metadata = await response.json();
+
+    expect(metadata.seriesUID).toBe(niftiSeriesUID);
+    expect(metadata.studyUID).toBe(niftiStudyUID);
+    expect(metadata.modality).toBe("MR");
+    expect(metadata.seriesDescription).toBe("T2 Weighted");
+    expect(metadata.dimensions).toBeDefined();
+    expect(metadata.voxelSize).toBeDefined();
+    expect(metadata.isCompressed).toBe(true);
+    expect(metadata.originalFilename).toBe("T2_prostate.nii.gz");
+  });
+});
+
+describe("NIfTIweb WADO Retrieval", () => {
+  test("GET /niftiweb/studies/{studyUID} returns list of series", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}`);
+
+    expect(response.ok).toBe(true);
+    const data = await response.json();
+    expect(Array.isArray(data)).toBe(true);
+    expect(data.length).toBe(2);
+    expect(data[0].seriesUID).toBeDefined();
+    expect(data[0].downloadURL).toBeDefined();
+  });
+
+  test("GET /niftiweb/studies/{studyUID}/series/{seriesUID} downloads NIfTI file", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}`
+    );
+
+    expect(response.ok).toBe(true);
+
+    const contentType = response.headers.get("content-type");
+    expect(contentType).toBe("application/octet-stream");
+
+    const contentDisposition = response.headers.get("content-disposition");
+    expect(contentDisposition).toContain("attachment");
+    expect(contentDisposition).toContain(".nii.gz");
+
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+
+    // Verify gzip magic bytes (1f 8b)
+    const bytes = new Uint8Array(data);
+    expect(bytes[0]).toBe(0x1f);
+    expect(bytes[1]).toBe(0x8b);
+  });
+
+  test("GET non-existent study returns 404", async () => {
+    const response = await fetch(`${NIFTIWEB_URL}/studies/non-existent-uid/metadata`);
+    expect(response.status).toBe(404);
+  });
+
+  test("GET non-existent series returns 404", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/non-existent-uid/metadata`
+    );
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("NIfTIweb Thumbnails", () => {
+  test("GET study thumbnail returns JPEG image", async () => {
+    expect(niftiStudyUID).toBeDefined();
+
+    const response = await fetch(`${NIFTIWEB_URL}/studies/${niftiStudyUID}/thumbnail`, {
+      headers: { Accept: "image/jpeg" },
+    });
+
+    expect(response.ok).toBe(true);
+    const contentType = response.headers.get("content-type");
+    expect(contentType).toBe("image/jpeg");
+
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+
+    // Verify JPEG magic bytes
+    const bytes = new Uint8Array(data);
+    expect(bytes[0]).toBe(0xff);
+    expect(bytes[1]).toBe(0xd8);
+  });
+
+  test("GET series thumbnail returns JPEG image", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const contentType = response.headers.get("content-type");
+    expect(contentType).toBe("image/jpeg");
+
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+  });
+
+  test("GET thumbnail with viewport parameter resizes image", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail?viewport=64,64`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+  });
+
+  test("GET thumbnail as PNG returns PNG image", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/thumbnail`,
+      { headers: { Accept: "image/png" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const contentType = response.headers.get("content-type");
+    expect(contentType).toBe("image/png");
+
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+
+    // Verify PNG magic bytes
+    const bytes = new Uint8Array(data);
+    expect(bytes[0]).toBe(0x89);
+    expect(bytes[1]).toBe(0x50); // P
+    expect(bytes[2]).toBe(0x4e); // N
+    expect(bytes[3]).toBe(0x47); // G
+  });
+});
+
+describe("NIfTIweb Rendered Slices", () => {
+  test("GET rendered slice returns image with default plane", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const contentType = response.headers.get("content-type");
+    expect(contentType).toBe("image/jpeg");
+
+    // Check custom headers
+    const slicePlane = response.headers.get("x-slice-plane");
+    expect(slicePlane).toBeDefined();
+    expect(["axial", "coronal", "sagittal"]).toContain(slicePlane);
+
+    const sliceIndex = response.headers.get("x-slice-index");
+    expect(sliceIndex).toBeDefined();
+
+    const sliceMax = response.headers.get("x-slice-max");
+    expect(sliceMax).toBeDefined();
+
+    const data = await response.arrayBuffer();
+    expect(data.byteLength).toBeGreaterThan(0);
+  });
+
+  test("GET rendered slice with plane parameter", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const slicePlane = response.headers.get("x-slice-plane");
+    expect(slicePlane).toBe("axial");
+  });
+
+  test("GET rendered slice with slice parameter", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial&slice=5`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.ok).toBe(true);
+    const sliceIndex = response.headers.get("x-slice-index");
+    expect(sliceIndex).toBe("5");
+  });
+
+  test("GET rendered slice with invalid slice returns error", async () => {
+    expect(niftiStudyUID).toBeDefined();
+    expect(niftiSeriesUID).toBeDefined();
+
+    const response = await fetch(
+      `${NIFTIWEB_URL}/studies/${niftiStudyUID}/series/${niftiSeriesUID}/rendered?plane=axial&slice=9999`,
+      { headers: { Accept: "image/jpeg" } }
+    );
+
+    expect(response.status).toBe(400);
+    const error = await response.json();
+    expect(error.error.code).toBe("INVALID_SLICE");
+  });
 });
