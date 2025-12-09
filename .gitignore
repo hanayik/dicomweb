@@ -42,3 +42,4 @@ retrieved/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+dicomweb-server
