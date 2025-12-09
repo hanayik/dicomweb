@@ -14,6 +14,14 @@ bun install
 bun run dev
 ```
 
+## Test
+
+```bash
+bun test
+```
+
+Tests start the server and run integration tests against both DIMSE and HTTP/DICOMweb protocols using the sample data in `test-data/`.
+
 ## Architecture
 
 ```
