@@ -79,6 +79,11 @@ export const dicomwebRoutes = {
     GET: wadoRoutes.renderFrames,
   },
 
+  // WADO-RS: Raw frames (pixel data)
+  "/dicomweb/studies/:studyUID/series/:seriesUID/instances/:sopUID/frames/:frameList": {
+    GET: wadoRoutes.rawFrames,
+  },
+
   // WADO-RS: Thumbnails
   "/dicomweb/studies/:studyUID/thumbnail": {
     GET: wadoRoutes.studyThumbnail,
