@@ -3,7 +3,12 @@
 import { db } from "./db";
 import { initializeDicomServer } from "./dicom";
 import { startHttpServer } from "./http";
+import { initializeDecoder } from "./http/dicomweb";
 import { AE_TITLE, DICOM_PORT, HTTP_PORT } from "./config";
+
+// Initialize DICOM image decoder for rendered output
+console.log("Initializing DICOM image decoder...");
+await initializeDecoder();
 
 // Initialize and start servers
 const dicomServer = await initializeDicomServer();
@@ -14,7 +19,9 @@ console.log(`  echoscu -aec ${AE_TITLE} localhost ${DICOM_PORT}`);
 console.log(
   `  storescu -aec ${AE_TITLE} localhost ${DICOM_PORT} /path/to/file.dcm`
 );
-console.log(`  curl http://localhost:${HTTP_PORT}/api/stats`);
+console.log(`\nDICOMweb endpoints:`);
+console.log(`  curl http://localhost:${HTTP_PORT}/dicomweb/studies`);
+console.log(`  curl http://localhost:${HTTP_PORT}/dicomweb/studies/{uid}/series`);
 
 // Graceful shutdown
 process.on("SIGINT", () => {

@@ -1,6 +1,6 @@
 # dicomweb-via-dimse-test
 
-A DICOM SCP (Service Class Provider) server built with Bun and dcmjs-dimse. Receives DICOM images via DIMSE protocol and provides a REST API for querying stored data.
+A DICOM server built with Bun that supports both traditional DIMSE protocol and DICOMweb (REST) APIs. Receives DICOM images via C-STORE or STOW-RS and provides QIDO-RS/WADO-RS for querying and retrieval.
 
 ## Install
 
@@ -22,33 +22,97 @@ src/
 ├── config.ts         # Environment configuration
 ├── db/               # SQLite database (studies, series, instances)
 ├── dicom/            # DIMSE protocol handling (C-ECHO, C-STORE)
-└── http/             # REST API routes
+└── http/
+    └── dicomweb/     # DICOMweb REST API (QIDO-RS, WADO-RS, STOW-RS)
 ```
 
-## Usage
+## DICOMweb API
 
-**DICOM Operations:**
+### QIDO-RS (Query)
+
 ```bash
-# Test connectivity
+# Search studies
+curl http://localhost:3000/dicomweb/studies
+
+# Search with filters
+curl "http://localhost:3000/dicomweb/studies?PatientName=DOE*&Modality=CT"
+
+# Search series in a study
+curl http://localhost:3000/dicomweb/studies/{studyUID}/series
+
+# Search instances in a series
+curl http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/instances
+```
+
+### WADO-RS (Retrieve)
+
+```bash
+# Retrieve study (multipart DICOM)
+curl -H "Accept: multipart/related; type=application/dicom" \
+  http://localhost:3000/dicomweb/studies/{studyUID}
+
+# Retrieve instance metadata
+curl http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/instances/{sopUID}/metadata
+
+# Retrieve rendered image (JPEG/PNG)
+curl -H "Accept: image/jpeg" \
+  http://localhost:3000/dicomweb/studies/{studyUID}/series/{seriesUID}/instances/{sopUID}/rendered
+```
+
+### STOW-RS (Store)
+
+```bash
+# Store DICOM files via HTTP
+curl -X POST \
+  -H "Content-Type: multipart/related; type=application/dicom; boundary=myboundary" \
+  --data-binary @multipart-body.bin \
+  http://localhost:3000/dicomweb/studies
+```
+
+## DIMSE Operations
+
+```bash
+# Test connectivity (C-ECHO)
 echoscu -aec DICOM_SCP localhost 11112
 
-# Send DICOM files
+# Send DICOM files (C-STORE)
 storescu -aec DICOM_SCP localhost 11112 /path/to/file.dcm
 ```
 
-**REST API:**
+## Development Scripts
+
+### DICOMweb Client Scripts
+
 ```bash
-# Server stats
-curl http://localhost:3000/api/stats
+# Health check
+bun run scripts/dicomweb-health.ts
 
-# List studies
-curl http://localhost:3000/api/studies
+# Search (QIDO-RS)
+bun run scripts/dicomweb-search.ts studies
+bun run scripts/dicomweb-search.ts studies --PatientName=z5NrxXVo
+bun run scripts/dicomweb-search.ts studies --PatientName=SOMEONE* --Modality=CT
+bun run scripts/dicomweb-search.ts series {studyUID}
+bun run scripts/dicomweb-search.ts instances {studyUID} {seriesUID}
 
-# Get study details
-curl http://localhost:3000/api/studies/{studyUid}
+# Retrieve (WADO-RS)
+bun run scripts/dicomweb-retrieve.ts study {studyUID}
+bun run scripts/dicomweb-retrieve.ts instance {studyUID} {seriesUID} {sopUID} --format=metadata
+bun run scripts/dicomweb-retrieve.ts instance {studyUID} {seriesUID} {sopUID} --format=rendered
 
-# Download DICOM file
-curl http://localhost:3000/api/instances/{sopUid}/file
+# Store (STOW-RS)
+bun run scripts/dicomweb-store.ts ./image.dcm
+bun run scripts/dicomweb-store.ts ./dicom-folder/
+```
+
+### DIMSE Client Scripts
+
+```bash
+# C-ECHO test
+bun run scripts/echo-scu.ts
+
+# C-STORE files
+bun run scripts/store-scu.ts ./image.dcm
+bun run scripts/store-scu.ts ./dicom-folder/
 ```
 
 ## Configuration
@@ -58,3 +122,20 @@ curl http://localhost:3000/api/instances/{sopUid}/file
 | `DICOM_PORT` | 11112 | DIMSE listener port |
 | `HTTP_PORT` | 3000 | REST API port |
 | `AE_TITLE` | DICOM_SCP | Application Entity title |
+| `DICOMWEB_URL` | http://localhost:3000/dicomweb | Base URL for scripts |
+| `OUTPUT_DIR` | ./retrieved | Output directory for retrieved files |
+
+## DICOMweb Endpoints
+
+| Endpoint | Method | Service | Description |
+|----------|--------|---------|-------------|
+| `/dicomweb/studies` | GET | QIDO-RS | Search studies |
+| `/dicomweb/studies` | POST | STOW-RS | Store instances |
+| `/dicomweb/studies/{uid}/series` | GET | QIDO-RS | Search series |
+| `/dicomweb/studies/{uid}/series/{uid}/instances` | GET | QIDO-RS | Search instances |
+| `/dicomweb/studies/{uid}` | GET | WADO-RS | Retrieve study |
+| `/dicomweb/studies/{uid}/metadata` | GET | WADO-RS | Study metadata |
+| `/dicomweb/studies/{uid}/series/{uid}` | GET | WADO-RS | Retrieve series |
+| `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}` | GET | WADO-RS | Retrieve instance |
+| `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/metadata` | GET | WADO-RS | Instance metadata |
+| `/dicomweb/studies/{uid}/series/{uid}/instances/{uid}/rendered` | GET | WADO-RS | Rendered image |

@@ -37,7 +37,7 @@ for (const index of CREATE_INDEXES) {
 }
 
 // Export prepared statements
-const statements = createPreparedStatements(db);
-export const { insertDicomMetadata } = statements;
+export const preparedStatements = createPreparedStatements(db);
+export const { insertDicomMetadata } = preparedStatements;
 
 export type { DicomMetadata } from "./queries";

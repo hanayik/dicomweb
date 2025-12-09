@@ -38,6 +38,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 dicom-files/
 test-data/
+retrieved/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

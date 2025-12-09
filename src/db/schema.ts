@@ -40,8 +40,14 @@ export const CREATE_INSTANCES_TABLE = `
 `;
 
 export const CREATE_INDEXES = [
+  // Existing indexes
   "CREATE INDEX IF NOT EXISTS idx_instances_study ON instances(study_instance_uid)",
   "CREATE INDEX IF NOT EXISTS idx_instances_series ON instances(series_instance_uid)",
   "CREATE INDEX IF NOT EXISTS idx_series_study ON series(study_instance_uid)",
   "CREATE INDEX IF NOT EXISTS idx_studies_patient ON studies(patient_id)",
+  // Additional indexes for QIDO-RS query performance
+  "CREATE INDEX IF NOT EXISTS idx_studies_patient_name ON studies(patient_name)",
+  "CREATE INDEX IF NOT EXISTS idx_studies_study_date ON studies(study_date)",
+  "CREATE INDEX IF NOT EXISTS idx_studies_accession ON studies(accession_number)",
+  "CREATE INDEX IF NOT EXISTS idx_series_modality ON series(modality)",
 ];
