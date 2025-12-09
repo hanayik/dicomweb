@@ -54,6 +54,12 @@ function collectDicomFiles(inputPaths: string[]): string[] {
       );
       files.push(...collectDicomFiles(subPaths));
     } else if (stat.isFile()) {
+      // Skip hidden files (like .DS_Store)
+      const baseName = path.basename(resolvedPath);
+      if (baseName.startsWith(".")) {
+        continue;
+      }
+
       // Check if it looks like a DICOM file (by extension or no extension)
       const ext = path.extname(resolvedPath).toLowerCase();
       if (ext === ".dcm" || ext === "" || ext === ".dicom") {
