@@ -1,10 +1,12 @@
-# dicomweb-via-dimse-test
+# dicomweb-server
 
-A DICOM server built with Bun that supports both traditional DIMSE protocol and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research settings.
+A DICOM server built with Bun that supports both traditional DIMSE protocol (limited) and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research and non-clinical settings.
 
 **DICOM:** Receives DICOM images via C-STORE or STOW-RS and provides QIDO-RS/WADO-RS for querying and retrieval.
 
 **NIfTI:** Accepts NIfTI files (.nii/.nii.gz) with user-supplied metadata and provides similar query/retrieve/thumbnail functionality.
+
+**[DICOMweb Conformance Statement](docs/conformance.md)** - Detailed documentation of supported services, transfer syntaxes, and capabilities.
 
 ## Install
 
@@ -15,6 +17,7 @@ bun install
 ## Run
 
 ```bash
+# Start the dev server
 bun run dev
 ```
 
@@ -108,7 +111,7 @@ To solve this, the WebAssembly module is embedded directly into the executable u
 curl http://localhost:3000/dicomweb/studies
 
 # Search with filters
-curl "http://localhost:3000/dicomweb/studies?PatientName=DOE*&Modality=CT"
+curl "http://localhost:3000/dicomweb/studies?PatientName=DOE*&Modality=MR"
 
 # Search series in a study
 curl http://localhost:3000/dicomweb/studies/{studyUID}/series
@@ -235,8 +238,8 @@ bun run scripts/dicomweb-health.ts
 
 # Search (QIDO-RS)
 bun run scripts/dicomweb-search.ts studies
-bun run scripts/dicomweb-search.ts studies --PatientName=z5NrxXVo
-bun run scripts/dicomweb-search.ts studies --PatientName=SOMEONE* --Modality=CT
+bun run scripts/dicomweb-search.ts studies --PatientName=SOMEONE
+bun run scripts/dicomweb-search.ts studies --PatientName=SOMEONE* --Modality=MR
 bun run scripts/dicomweb-search.ts series {studyUID}
 bun run scripts/dicomweb-search.ts instances {studyUID} {seriesUID}
 
@@ -318,3 +321,21 @@ bun run scripts/store-scu.ts ./dicom-folder/
 - `plane` - `axial`, `coronal`, or `sagittal` (auto-selects highest resolution)
 - `slice` - Slice index (defaults to middle)
 - `viewport` - Dimensions like `256,256`
+
+## Acknowledgments
+
+This project relies on several excellent open-source tools and libraries:
+
+**Runtime:**
+- **[Bun](https://bun.sh)** - Fast JavaScript runtime with built-in SQLite, HTTP server, and single-file executable compilation
+
+**DICOM:**
+- **[dcmjs](https://github.com/dcmjs-org/dcmjs)** - DICOM data parsing and manipulation
+- **[dcmjs-dimse](https://github.com/PantelisGeorgiadis/dcmjs-dimse)** - DIMSE protocol implementation (C-ECHO, C-STORE handling)
+- **[dcmjs-imaging](https://github.com/PantelisGeorgiadis/dcmjs-imaging)** - Pixel data decoding for rendered image output
+
+**NIfTI:**
+- **[nifti-reader-js](https://github.com/rii-mango/NIFTI-Reader-JS)** - NIfTI file parsing and reading
+
+**Image Processing:**
+- **[sharp](https://github.com/lovell/sharp)** - High-performance image format conversion (RGBA to JPEG/PNG)
