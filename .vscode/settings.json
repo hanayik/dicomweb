@@ -1,0 +1,10 @@
+{
+    "editor.defaultFormatter": "biomejs.biome",
+    "[javascript]": {
+        "editor.tabSize": 4,
+        "editor.formatOnSave": false
+    },
+    "[json]": {
+        "editor.defaultFormatter": "biomejs.biome"
+    }
+}

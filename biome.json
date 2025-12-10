@@ -1,0 +1,50 @@
+{
+    "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+    "assist": {
+        "actions": {
+            "source": {
+                "organizeImports": "on"
+            }
+        }
+    },
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    },
+    "formatter": {
+        "enabled": true,
+        "indentStyle": "space",
+        "indentWidth": 4,
+        "lineWidth": 180
+    },
+    "linter": {
+        "enabled": false
+    },
+    "overrides": [
+        {
+            "includes": ["tests/**"],
+            "linter": {
+                "enabled": false
+            }
+        }
+    ],
+    "javascript": {
+        "formatter": {
+            "quoteStyle": "single",
+            "semicolons": "asNeeded",
+            "trailingCommas": "none"
+        },
+        "assist": {
+            "enabled": true
+        }
+    },
+    "json": {
+        "formatter": {
+            "trailingCommas": "none"
+        }
+    },
+    "files": {
+        "includes": ["**"]
+    }
+}

@@ -10,7 +10,7 @@ export const CREATE_STUDIES_TABLE = `
     accession_number TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
   )
-`;
+`
 
 export const CREATE_SERIES_TABLE = `
   CREATE TABLE IF NOT EXISTS series (
@@ -22,7 +22,7 @@ export const CREATE_SERIES_TABLE = `
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (study_instance_uid) REFERENCES studies(study_instance_uid)
   )
-`;
+`
 
 export const CREATE_INSTANCES_TABLE = `
   CREATE TABLE IF NOT EXISTS instances (
@@ -37,20 +37,20 @@ export const CREATE_INSTANCES_TABLE = `
     FOREIGN KEY (series_instance_uid) REFERENCES series(series_instance_uid),
     FOREIGN KEY (study_instance_uid) REFERENCES studies(study_instance_uid)
   )
-`;
+`
 
 export const CREATE_INDEXES = [
-  // Existing indexes
-  "CREATE INDEX IF NOT EXISTS idx_instances_study ON instances(study_instance_uid)",
-  "CREATE INDEX IF NOT EXISTS idx_instances_series ON instances(series_instance_uid)",
-  "CREATE INDEX IF NOT EXISTS idx_series_study ON series(study_instance_uid)",
-  "CREATE INDEX IF NOT EXISTS idx_studies_patient ON studies(patient_id)",
-  // Additional indexes for QIDO-RS query performance
-  "CREATE INDEX IF NOT EXISTS idx_studies_patient_name ON studies(patient_name)",
-  "CREATE INDEX IF NOT EXISTS idx_studies_study_date ON studies(study_date)",
-  "CREATE INDEX IF NOT EXISTS idx_studies_accession ON studies(accession_number)",
-  "CREATE INDEX IF NOT EXISTS idx_series_modality ON series(modality)",
-];
+    // Existing indexes
+    'CREATE INDEX IF NOT EXISTS idx_instances_study ON instances(study_instance_uid)',
+    'CREATE INDEX IF NOT EXISTS idx_instances_series ON instances(series_instance_uid)',
+    'CREATE INDEX IF NOT EXISTS idx_series_study ON series(study_instance_uid)',
+    'CREATE INDEX IF NOT EXISTS idx_studies_patient ON studies(patient_id)',
+    // Additional indexes for QIDO-RS query performance
+    'CREATE INDEX IF NOT EXISTS idx_studies_patient_name ON studies(patient_name)',
+    'CREATE INDEX IF NOT EXISTS idx_studies_study_date ON studies(study_date)',
+    'CREATE INDEX IF NOT EXISTS idx_studies_accession ON studies(accession_number)',
+    'CREATE INDEX IF NOT EXISTS idx_series_modality ON series(modality)'
+]
 
 // NIfTI tables
 
@@ -64,7 +64,7 @@ export const CREATE_NIFTI_STUDIES_TABLE = `
     accession_number TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
   )
-`;
+`
 
 export const CREATE_NIFTI_SERIES_TABLE = `
   CREATE TABLE IF NOT EXISTS nifti_series (
@@ -87,12 +87,12 @@ export const CREATE_NIFTI_SERIES_TABLE = `
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (study_uid) REFERENCES nifti_studies(study_uid)
   )
-`;
+`
 
 export const CREATE_NIFTI_INDEXES = [
-  "CREATE INDEX IF NOT EXISTS idx_nifti_series_study ON nifti_series(study_uid)",
-  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient ON nifti_studies(patient_id)",
-  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient_name ON nifti_studies(patient_name)",
-  "CREATE INDEX IF NOT EXISTS idx_nifti_studies_study_date ON nifti_studies(study_date)",
-  "CREATE INDEX IF NOT EXISTS idx_nifti_series_modality ON nifti_series(modality)",
-];
+    'CREATE INDEX IF NOT EXISTS idx_nifti_series_study ON nifti_series(study_uid)',
+    'CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient ON nifti_studies(patient_id)',
+    'CREATE INDEX IF NOT EXISTS idx_nifti_studies_patient_name ON nifti_studies(patient_name)',
+    'CREATE INDEX IF NOT EXISTS idx_nifti_studies_study_date ON nifti_studies(study_date)',
+    'CREATE INDEX IF NOT EXISTS idx_nifti_series_modality ON nifti_series(modality)'
+]
