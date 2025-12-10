@@ -377,6 +377,42 @@ export async function renderFramesEndpoint(
     }
 }
 
+// Check if transfer syntax is uncompressed
+function isUncompressedTransferSyntax(transferSyntaxUID: string): boolean {
+    // Uncompressed transfer syntaxes
+    const uncompressedSyntaxes = [
+        '1.2.840.10008.1.2',     // Implicit VR Little Endian
+        '1.2.840.10008.1.2.1',   // Explicit VR Little Endian
+        '1.2.840.10008.1.2.1.99', // Deflated Explicit VR Little Endian (technically compressed but raw pixels)
+        '1.2.840.10008.1.2.2',   // Explicit VR Big Endian
+    ]
+    return uncompressedSyntaxes.includes(transferSyntaxUID)
+}
+
+// Get the content type for pixel data based on transfer syntax
+function getPixelDataContentType(transferSyntaxUID: string): string {
+    // JPEG transfer syntaxes
+    if (transferSyntaxUID?.startsWith('1.2.840.10008.1.2.4.')) {
+        const suffix = transferSyntaxUID.substring('1.2.840.10008.1.2.4.'.length)
+        // JPEG 2000 variants (90, 91, 92, 93)
+        if (['90', '91', '92', '93'].includes(suffix)) {
+            return 'image/jp2'
+        }
+        // JPEG-LS variants (80, 81)
+        if (['80', '81'].includes(suffix)) {
+            return 'image/jls'
+        }
+        // Standard JPEG variants (50, 51, 57, 70)
+        return 'image/jpeg'
+    }
+    // RLE
+    if (transferSyntaxUID === '1.2.840.10008.1.2.5') {
+        return 'application/octet-stream' // RLE is not a standard image format
+    }
+    // Default to octet-stream for uncompressed
+    return 'application/octet-stream'
+}
+
 // Extract raw frame data from DICOM pixel data
 function extractRawFrame(pixelDataBuffer: ArrayBuffer, frameNumber: number, frameSize: number): Uint8Array {
     const offset = (frameNumber - 1) * frameSize
@@ -439,6 +475,10 @@ export async function rawFramesEndpoint(
                 return processingFailureError(`Frame ${frame} out of range (1-${numberOfFrames})`)
             }
         }
+
+        // Check Transfer Syntax to determine if pixel data is compressed
+        const transferSyntaxUID = dataset['00020010']?.Value?.[0] || instance.transfer_syntax_uid
+        const isCompressed = transferSyntaxUID && !isUncompressedTransferSyntax(transferSyntaxUID)
 
         // Calculate frame size for uncompressed data
         const bytesPerPixel = Math.ceil(bitsAllocated / 8) * samplesPerPixel
@@ -503,20 +543,44 @@ export async function rawFramesEndpoint(
             return processingFailureError('Unable to access pixel data buffer')
         }
 
-        if (fragments && fragments.length > 1) {
+        if (isCompressed || (fragments && fragments.length > 1)) {
             // Encapsulated pixel data (JPEG, JPEG2000, etc.)
+            // For compressed data, return the compressed bitstream directly
+            const allFragments = fragments || (pixelDataBuffer ? [pixelDataBuffer] : [])
+            if (allFragments.length === 0) {
+                return processingFailureError('No pixel data fragments available')
+            }
+
             for (const frameNum of frames) {
-                const frameData = extractEncapsulatedFrame(fragments, frameNum)
+                const frameData = extractEncapsulatedFrame(allFragments, frameNum)
                 if (!frameData) {
-                    return processingFailureError(`Failed to extract encapsulated frame ${frameNum}`)
+                    // If encapsulated extraction fails and we only have one fragment,
+                    // return the entire fragment as the frame data (single-frame compressed)
+                    if (allFragments.length <= 2 && frameNum === 1) {
+                        const singleFrameData = allFragments.length === 1
+                            ? new Uint8Array(allFragments[0])
+                            : new Uint8Array(allFragments[1]) // Skip BOT at index 0
+                        frameBuffers.push(singleFrameData)
+                    } else {
+                        return processingFailureError(`Failed to extract encapsulated frame ${frameNum}`)
+                    }
+                } else {
+                    frameBuffers.push(frameData)
                 }
-                frameBuffers.push(frameData)
             }
         } else {
             // Native (uncompressed) pixel data
             const buffer = pixelDataBuffer || (fragments ? fragments[0] : null)
             if (!buffer) {
                 return processingFailureError('No pixel data buffer available')
+            }
+
+            // Verify buffer size before extraction
+            const expectedSize = frameSize * numberOfFrames
+            if (buffer.byteLength < expectedSize) {
+                return processingFailureError(
+                    `Pixel data buffer too small: ${buffer.byteLength} bytes, expected ${expectedSize} bytes for ${numberOfFrames} frame(s)`
+                )
             }
 
             for (const frameNum of frames) {
@@ -530,8 +594,11 @@ export async function rawFramesEndpoint(
         const parts: Uint8Array[] = []
         const encoder = new TextEncoder()
 
+        // Determine content type based on transfer syntax
+        const frameContentType = getPixelDataContentType(transferSyntaxUID)
+
         for (let i = 0; i < frameBuffers.length; i++) {
-            const header = `--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`
+            const header = `--${boundary}\r\nContent-Type: ${frameContentType}\r\n\r\n`
             parts.push(encoder.encode(header))
             parts.push(frameBuffers[i])
             parts.push(encoder.encode('\r\n'))
@@ -549,7 +616,7 @@ export async function rawFramesEndpoint(
 
         return new Response(combined, {
             headers: {
-                'Content-Type': `multipart/related; type="application/octet-stream"; boundary="${boundary}"`
+                'Content-Type': `multipart/related; type="${frameContentType}"; boundary="${boundary}"`
             }
         })
     } catch (error) {
