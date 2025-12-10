@@ -283,6 +283,42 @@ bun run scripts/store-scu.ts ./dicom-folder/
 | `DICOMWEB_URL` | http://localhost:3000/dicomweb | Base URL for scripts |
 | `OUTPUT_DIR` | ./retrieved | Output directory for retrieved files |
 
+## OHIF Viewer Integration
+
+To use this server with [OHIF Viewer](https://ohif.org/), add the following data source to your OHIF configuration:
+
+```javascript
+dataSources: [
+  {
+    namespace: '@ohif/extension-default.dataSourcesModule.dicomweb',
+    sourceName: 'virdx',
+    configuration: {
+      friendlyName: 'VIRDX DICOMweb server',
+      name: 'virdx',
+      // update based on actual deployment
+      wadoUriRoot: 'http://localhost:3000/dicomweb',
+      // update based on actual deployment
+      qidoRoot: 'http://localhost:3000/dicomweb',
+      // update based on actual deployment
+      wadoRoot: 'http://localhost:3000/dicomweb',
+      qidoSupportsIncludeField: true,
+      imageRendering: 'wadors',
+      thumbnailRendering: 'wadors',
+      enableStudyLazyLoad: true,
+      supportsFuzzyMatching: false,
+      supportsWildcard: true,
+      staticWado: true,
+      bulkDataURI: {
+        enabled: false,
+        relativeResolution: 'studies',
+      },
+      omitQuotationForMultipartRequest: true,
+    },
+  },
+  // ... other data sources
+]
+```
+
 ## DICOMweb Endpoints
 
 | Endpoint | Method | Service | Description |
