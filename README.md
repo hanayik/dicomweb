@@ -325,9 +325,32 @@ bun run scripts/store-scu.ts ./dicom-folder/
 - `slice` - Slice index (defaults to middle)
 - `viewport` - Dimensions like `256,256`
 
+### Load Testing
+
+Note: there is no cleanup implemented until the DELETE method is supported. 
+
+```bash
+# Start server with fresh database before each load test
+RESET_DB=true bun run dev
+
+# Basic load test (uploads test data, runs 5 test types, cleans up)
+bun run scripts/load-test.ts
+
+# Custom workers and iterations
+bun run scripts/load-test.ts --workers=8 --iterations=500
+
+# Mixed workload (all test types run concurrently - more realistic)
+bun run scripts/load-test.ts --workers=8 --iterations=500 --mixed
+
+# Keep data after test for inspection
+bun run scripts/load-test.ts --skip-cleanup
+```
+
+The load test uploads DICOM files from `test-data/T1-brain/`, then benchmarks QIDO-RS (search) and WADO-RS (retrieve) endpoints.
+
 ## Acknowledgments
 
-This project relies on several excellent open-source tools and libraries:
+This project relies on several excellent open-source tools and packages:
 
 **Runtime:**
 - **[Bun](https://bun.sh)** - Fast JavaScript runtime with built-in SQLite, HTTP server, and single-file executable compilation

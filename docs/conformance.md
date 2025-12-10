@@ -9,7 +9,7 @@ This document provides a DICOMweb conformance statement following DICOM PS3.2 An
 ### 1.1 Revision History
 | Version | Date | Description |
 |---------|------|-------------|
-| 1.0 | 2025-12 | Initial release |
+| 0.1.0 | 2025-12-10 | Draft |
 
 ### 1.2 Audience
 This document is intended for system integrators and PACS administrators.
