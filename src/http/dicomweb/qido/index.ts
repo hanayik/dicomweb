@@ -29,7 +29,7 @@ export async function searchStudies(req: Request): Promise<Response> {
 
         const results: DicomJsonDataset[] = studies.map((study) => {
             const dataset = studyToJson(study, baseUrl)
-            return filterFields(dataset, params.includefield)
+            return filterFields(dataset, params.includefield, 'study')
         })
 
         return Response.json(results, {
@@ -68,7 +68,7 @@ export async function searchSeries(req: Request & { params: { studyUID: string }
 
         const results: DicomJsonDataset[] = seriesList.map((series) => {
             const dataset = seriesToJson(series, baseUrl)
-            return filterFields(dataset, params.includefield)
+            return filterFields(dataset, params.includefield, 'series')
         })
 
         return Response.json(results, {
@@ -107,7 +107,7 @@ export async function searchInstances(req: Request & { params: { studyUID: strin
 
         const results: DicomJsonDataset[] = instances.map((instance) => {
             const dataset = instanceToJson(instance, baseUrl)
-            return filterFields(dataset, params.includefield)
+            return filterFields(dataset, params.includefield, 'instance')
         })
 
         return Response.json(results, {

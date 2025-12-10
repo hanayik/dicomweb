@@ -3,6 +3,12 @@
 import { DICOM_TAGS } from '../constants'
 import type { DicomJsonDataset, DicomJsonElement, DicomJsonPersonName, InstanceRecord, SeriesRecord, StudyRecord } from '../types'
 
+// Tags that must always be included in QIDO responses (per DICOM PS3.18)
+// These identifier fields are required regardless of includefield parameter
+const REQUIRED_STUDY_TAGS = new Set(['0020000D']) // StudyInstanceUID
+const REQUIRED_SERIES_TAGS = new Set(['0020000E', '0020000D']) // SeriesInstanceUID, StudyInstanceUID
+const REQUIRED_INSTANCE_TAGS = new Set(['00080018', '0020000E', '0020000D']) // SOPInstanceUID, SeriesInstanceUID, StudyInstanceUID
+
 // Create a DICOM JSON element with proper VR
 export function createElement(vr: string, value: string | number | null | undefined): DicomJsonElement {
     if (value === null || value === undefined) {
@@ -119,10 +125,23 @@ export function instanceToJson(instance: InstanceRecord, baseUrl: string): Dicom
 }
 
 // Filter dataset to only include requested fields
-export function filterFields(dataset: DicomJsonDataset, includeFields: string[] | undefined): DicomJsonDataset {
+// Always preserves required identifier tags per resource type (DICOM PS3.18)
+export function filterFields(
+    dataset: DicomJsonDataset,
+    includeFields: string[] | undefined,
+    resourceType: 'study' | 'series' | 'instance' = 'study'
+): DicomJsonDataset {
     if (!includeFields || includeFields.length === 0) {
         return dataset
     }
+
+    // Get required tags for this resource type
+    const requiredTags =
+        resourceType === 'instance'
+            ? REQUIRED_INSTANCE_TAGS
+            : resourceType === 'series'
+              ? REQUIRED_SERIES_TAGS
+              : REQUIRED_STUDY_TAGS
 
     // Convert keywords to tags
     const requestedTags = new Set<string>()
@@ -142,10 +161,10 @@ export function filterFields(dataset: DicomJsonDataset, includeFields: string[] 
         }
     }
 
-    // Filter to only requested tags
+    // Filter to only requested tags, but always include required identifier tags
     const filtered: DicomJsonDataset = {}
     for (const [tag, element] of Object.entries(dataset)) {
-        if (requestedTags.has(tag)) {
+        if (requestedTags.has(tag) || requiredTags.has(tag)) {
             filtered[tag] = element
         }
     }
