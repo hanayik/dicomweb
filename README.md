@@ -24,8 +24,7 @@ bun run dev
 ## Build
 
 ```bash
-# outputs a single-file-executable in the current directory
-# named dicomweb-server
+# outputs a single-file-executable in ./dist/dicomweb-server
 bun run build
 ```
 

@@ -1,5 +1,8 @@
 // Main entry point - starts both DICOM and HTTP servers
 
+// Build-time constant injected via --define
+declare const BUILD_VERSION: string;
+
 // IMPORTANT: Import wasm-loader first to set up shims before dcmjs-imaging loads
 import "./wasm-loader";
 
@@ -8,6 +11,8 @@ import { initializeDicomServer } from "./dicom";
 import { startHttpServer } from "./http";
 import { initializeDecoder } from "./http/dicomweb";
 import { AE_TITLE, DICOM_PORT, HTTP_PORT } from "./config";
+
+console.log(`DICOMweb Server v${BUILD_VERSION}`);
 
 // Initialize DICOM image decoder for rendered output
 console.log("Initializing DICOM image decoder...");
