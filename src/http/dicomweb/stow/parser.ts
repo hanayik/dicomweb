@@ -14,6 +14,7 @@ export interface ParsedDicomInstance {
     patientId?: string
     patientName?: string
     studyDate?: string
+    studyTime?: string
     studyDescription?: string
     accessionNumber?: string
     modality?: string
@@ -78,6 +79,7 @@ export function parseDicomInstance(data: ArrayBuffer): ParsedDicomInstance {
         patientId: getString(dataset, '00100020'),
         patientName: getString(dataset, '00100010'),
         studyDate: getString(dataset, '00080020'),
+        studyTime: getString(dataset, '00080030'),
         studyDescription: getString(dataset, '00081030'),
         accessionNumber: getString(dataset, '00080050'),
         modality: getString(dataset, '00080060'),

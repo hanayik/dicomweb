@@ -6,6 +6,7 @@ export const CREATE_STUDIES_TABLE = `
     patient_id TEXT,
     patient_name TEXT,
     study_date TEXT,
+    study_time TEXT,
     study_description TEXT,
     accession_number TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP

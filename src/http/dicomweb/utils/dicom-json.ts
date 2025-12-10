@@ -5,7 +5,17 @@ import type { DicomJsonDataset, DicomJsonElement, DicomJsonPersonName, InstanceR
 
 // Tags that must always be included in QIDO responses (per DICOM PS3.18)
 // These identifier fields are required regardless of includefield parameter
-const REQUIRED_STUDY_TAGS = new Set(['0020000D']) // StudyInstanceUID
+const REQUIRED_STUDY_TAGS = new Set([
+    '0020000D', // StudyInstanceUID (required identifier)
+    '00100010', // PatientName (common display field)
+    '00100020', // PatientID (common display field)
+    '00080020', // StudyDate (common display field)
+    '00080030', // StudyTime (common display field)
+    '00081030', // StudyDescription (common display field)
+    '00080061', // ModalitiesInStudy (common display field)
+    '00201206', // NumberOfStudyRelatedSeries (common display field)
+    '00201208' // NumberOfStudyRelatedInstances (common display field)
+])
 const REQUIRED_SERIES_TAGS = new Set(['0020000E', '0020000D']) // SeriesInstanceUID, StudyInstanceUID
 const REQUIRED_INSTANCE_TAGS = new Set(['00080018', '0020000E', '0020000D']) // SOPInstanceUID, SeriesInstanceUID, StudyInstanceUID
 
@@ -53,10 +63,18 @@ function parsePersonName(name: string): DicomJsonPersonName {
     return { Alphabetic: name }
 }
 
-// Add element to dataset by keyword
+// Add element to dataset by keyword (skips null/undefined values)
 function addElement(dataset: DicomJsonDataset, keyword: string, value: string | number | null | undefined): void {
     const tagInfo = DICOM_TAGS[keyword]
     if (tagInfo && value !== null && value !== undefined) {
+        dataset[tagInfo.tag] = createElement(tagInfo.vr, value)
+    }
+}
+
+// Add element to dataset by keyword (includes null/undefined as empty element)
+function addElementAlways(dataset: DicomJsonDataset, keyword: string, value: string | number | null | undefined): void {
+    const tagInfo = DICOM_TAGS[keyword]
+    if (tagInfo) {
         dataset[tagInfo.tag] = createElement(tagInfo.vr, value)
     }
 }
@@ -65,19 +83,29 @@ function addElement(dataset: DicomJsonDataset, keyword: string, value: string | 
 export function studyToJson(study: StudyRecord, baseUrl: string): DicomJsonDataset {
     const dataset: DicomJsonDataset = {}
 
-    addElement(dataset, 'PatientID', study.patient_id)
-    addElement(dataset, 'PatientName', study.patient_name)
-    addElement(dataset, 'StudyInstanceUID', study.study_instance_uid)
-    addElement(dataset, 'StudyDate', study.study_date)
-    addElement(dataset, 'StudyDescription', study.study_description)
-    addElement(dataset, 'AccessionNumber', study.accession_number)
+    // Always include these common fields (even if null) so filtering works correctly
+    addElementAlways(dataset, 'PatientID', study.patient_id)
+    addElementAlways(dataset, 'PatientName', study.patient_name)
+    addElementAlways(dataset, 'StudyInstanceUID', study.study_instance_uid)
+    addElementAlways(dataset, 'StudyDate', study.study_date)
+    addElementAlways(dataset, 'StudyTime', study.study_time)
+    addElementAlways(dataset, 'StudyDescription', study.study_description)
+    addElementAlways(dataset, 'AccessionNumber', study.accession_number)
 
-    // Add counts if available
-    if (study.series_count !== undefined) {
-        addElement(dataset, 'NumberOfStudyRelatedSeries', study.series_count)
-    }
-    if (study.instance_count !== undefined) {
-        addElement(dataset, 'NumberOfStudyRelatedInstances', study.instance_count)
+    // Add counts (always include for OHIF compatibility)
+    addElementAlways(dataset, 'NumberOfStudyRelatedSeries', study.series_count ?? 0)
+    addElementAlways(dataset, 'NumberOfStudyRelatedInstances', study.instance_count ?? 0)
+
+    // Add ModalitiesInStudy (multi-valued attribute)
+    if (study.modalities_in_study) {
+        const modalities = study.modalities_in_study.split(',')
+        dataset[DICOM_TAGS.ModalitiesInStudy.tag] = {
+            vr: 'CS',
+            Value: modalities
+        }
+    } else {
+        // Include empty ModalitiesInStudy for filtering compatibility
+        dataset[DICOM_TAGS.ModalitiesInStudy.tag] = { vr: 'CS' }
     }
 
     // Add retrieve URL
@@ -124,6 +152,12 @@ export function instanceToJson(instance: InstanceRecord, baseUrl: string): Dicom
     return dataset
 }
 
+// Study-level tag aliases: some clients request series-level Modality (00080060)
+// when they mean ModalitiesInStudy (00080061)
+const STUDY_TAG_ALIASES: Record<string, string> = {
+    '00080060': '00080061' // Modality -> ModalitiesInStudy
+}
+
 // Filter dataset to only include requested fields
 // Always preserves required identifier tags per resource type (DICOM PS3.18)
 export function filterFields(
@@ -148,7 +182,12 @@ export function filterFields(
     for (const field of includeFields) {
         // Check if it's already a tag (8 hex chars)
         if (/^[0-9A-Fa-f]{8}$/.test(field)) {
-            requestedTags.add(field.toUpperCase())
+            let tag = field.toUpperCase()
+            // Apply study-level aliases (e.g., Modality -> ModalitiesInStudy)
+            if (resourceType === 'study' && STUDY_TAG_ALIASES[tag]) {
+                tag = STUDY_TAG_ALIASES[tag]
+            }
+            requestedTags.add(tag)
         } else if (field === 'all') {
             // "all" means include everything
             return dataset

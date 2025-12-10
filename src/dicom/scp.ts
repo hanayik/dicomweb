@@ -124,6 +124,7 @@ export class DicomScp extends Scp {
                 patientId: safeGetString(dataset, 'PatientID'),
                 patientName: safeGetString(dataset, 'PatientName'),
                 studyDate: safeGetString(dataset, 'StudyDate'),
+                studyTime: safeGetString(dataset, 'StudyTime'),
                 studyDesc: safeGetString(dataset, 'StudyDescription'),
                 accession: safeGetString(dataset, 'AccessionNumber'),
                 modality: safeGetString(dataset, 'Modality'),

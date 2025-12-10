@@ -26,11 +26,13 @@ export interface StudyRecord {
     patient_id: string | null
     patient_name: string | null
     study_date: string | null
+    study_time: string | null
     study_description: string | null
     accession_number: string | null
     created_at: string
     series_count?: number
     instance_count?: number
+    modalities_in_study?: string
 }
 
 export interface SeriesRecord {

@@ -16,6 +16,7 @@ export const DICOM_TAGS: Record<string, { tag: string; vr: string }> = {
     AccessionNumber: { tag: '00080050', vr: 'SH' },
     ReferringPhysicianName: { tag: '00080090', vr: 'PN' },
     StudyID: { tag: '00200010', vr: 'SH' },
+    ModalitiesInStudy: { tag: '00080061', vr: 'CS' },
 
     // Series module
     SeriesInstanceUID: { tag: '0020000E', vr: 'UI' },

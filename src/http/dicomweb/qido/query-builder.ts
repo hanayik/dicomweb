@@ -89,7 +89,8 @@ export function buildStudyQuery(params: QidoQueryParams): QueryResult {
     const sql = `
     SELECT s.*,
       (SELECT COUNT(*) FROM series WHERE study_instance_uid = s.study_instance_uid) as series_count,
-      (SELECT COUNT(*) FROM instances WHERE study_instance_uid = s.study_instance_uid) as instance_count
+      (SELECT COUNT(*) FROM instances WHERE study_instance_uid = s.study_instance_uid) as instance_count,
+      (SELECT GROUP_CONCAT(DISTINCT modality) FROM series WHERE study_instance_uid = s.study_instance_uid AND modality IS NOT NULL) as modalities_in_study
     FROM studies s
     ${whereClause}
     ORDER BY s.study_date DESC, s.created_at DESC
@@ -165,12 +166,14 @@ export function buildInstanceQuery(studyUID: string, seriesUID: string, params: 
 }
 
 // Parse includefield parameter from URL
+// Handles both repeated params (?includefield=A&includefield=B) and comma-separated (?includefield=A,B)
 export function parseIncludeFields(url: URL): string[] | undefined {
     const fields = url.searchParams.getAll('includefield')
     if (fields.length === 0) {
         return undefined
     }
-    return fields
+    // Split comma-separated values and flatten
+    return fields.flatMap((f) => f.split(',').map((s) => s.trim())).filter((s) => s.length > 0)
 }
 
 // Parse QIDO query parameters from URL

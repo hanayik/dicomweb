@@ -10,6 +10,7 @@ export interface DicomMetadata {
     patientId?: string
     patientName?: string
     studyDate?: string
+    studyTime?: string
     studyDesc?: string
     accession?: string
     modality?: string
@@ -22,8 +23,8 @@ export interface DicomMetadata {
 
 export function createPreparedStatements(db: Database) {
     const upsertStudy = db.prepare(`
-    INSERT INTO studies (study_instance_uid, patient_id, patient_name, study_date, study_description, accession_number)
-    VALUES ($studyUid, $patientId, $patientName, $studyDate, $studyDesc, $accession)
+    INSERT INTO studies (study_instance_uid, patient_id, patient_name, study_date, study_time, study_description, accession_number)
+    VALUES ($studyUid, $patientId, $patientName, $studyDate, $studyTime, $studyDesc, $accession)
     ON CONFLICT(study_instance_uid) DO UPDATE SET
       patient_id = excluded.patient_id,
       patient_name = excluded.patient_name
@@ -47,6 +48,7 @@ export function createPreparedStatements(db: Database) {
             $patientId: metadata.patientId || null,
             $patientName: metadata.patientName || null,
             $studyDate: metadata.studyDate || null,
+            $studyTime: metadata.studyTime || null,
             $studyDesc: metadata.studyDesc || null,
             $accession: metadata.accession || null
         })

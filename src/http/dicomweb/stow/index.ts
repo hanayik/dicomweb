@@ -63,6 +63,7 @@ async function storeInstance(instance: ParsedDicomInstance, baseUrl: string): Pr
             patientId: instance.patientId,
             patientName: instance.patientName,
             studyDate: instance.studyDate,
+            studyTime: instance.studyTime,
             studyDesc: instance.studyDescription,
             accession: instance.accessionNumber,
             modality: instance.modality,

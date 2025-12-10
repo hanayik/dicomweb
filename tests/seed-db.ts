@@ -21,6 +21,7 @@ const CREATE_STUDIES_TABLE = `
     patient_id TEXT,
     patient_name TEXT,
     study_date TEXT,
+    study_time TEXT,
     study_description TEXT,
     accession_number TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -117,6 +118,7 @@ interface DicomMetadata {
     patientId?: string
     patientName?: string
     studyDate?: string
+    studyTime?: string
     studyDesc?: string
     accession?: string
     modality?: string
@@ -183,6 +185,7 @@ async function parseDicomFile(filePath: string): Promise<DicomMetadata | null> {
             patientId: getString(dataset, '00100020'),
             patientName: getString(dataset, '00100010'),
             studyDate: getString(dataset, '00080020'),
+            studyTime: getString(dataset, '00080030'),
             studyDesc: getString(dataset, '00081030'),
             accession: getString(dataset, '00080050'),
             modality: getString(dataset, '00080060'),
@@ -255,8 +258,8 @@ function initializeDatabase(): Database {
 // Create prepared statements
 function createStatements(db: Database) {
     const upsertStudy = db.prepare(`
-    INSERT INTO studies (study_instance_uid, patient_id, patient_name, study_date, study_description, accession_number)
-    VALUES ($studyUid, $patientId, $patientName, $studyDate, $studyDesc, $accession)
+    INSERT INTO studies (study_instance_uid, patient_id, patient_name, study_date, study_time, study_description, accession_number)
+    VALUES ($studyUid, $patientId, $patientName, $studyDate, $studyTime, $studyDesc, $accession)
     ON CONFLICT(study_instance_uid) DO UPDATE SET
       patient_id = excluded.patient_id,
       patient_name = excluded.patient_name
@@ -280,6 +283,7 @@ function createStatements(db: Database) {
             $patientId: metadata.patientId || null,
             $patientName: metadata.patientName || null,
             $studyDate: metadata.studyDate || null,
+            $studyTime: metadata.studyTime || null,
             $studyDesc: metadata.studyDesc || null,
             $accession: metadata.accession || null
         })
