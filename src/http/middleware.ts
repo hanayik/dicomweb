@@ -1,6 +1,8 @@
 // HTTP middleware utilities
 
-type RouteHandler = (req: Request, params?: Record<string, string>) => Response | Promise<Response>
+// Uses 'any' for request type to accept handlers with various param shapes (contravariance)
+// biome-ignore lint/suspicious/noExplicitAny: passthrough wrapper accepts any valid route handler
+type RouteHandler = (req: any) => Response | Promise<Response>
 type RouteConfig = Response | RouteHandler | { [method: string]: RouteHandler }
 
 const CORS_HEADERS = {
@@ -25,8 +27,8 @@ export function corsPreflightResponse(): Response {
 
 // Wrap a single handler to add CORS
 function wrapHandler(handler: RouteHandler): RouteHandler {
-	return async (req, params) => {
-		const response = await handler(req, params)
+	return async (req) => {
+		const response = await handler(req)
 		return addCorsHeaders(response)
 	}
 }
