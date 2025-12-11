@@ -47,3 +47,5 @@ retrieved/
 *.sqlite-wal
 dicomweb-server
 TODO.txt
+DICOMWEB_COMPLIANCE.md
+part18.html

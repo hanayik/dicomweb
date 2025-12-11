@@ -1,12 +1,14 @@
 # dicomweb
 
-A DICOM server built with Bun that supports both traditional DIMSE protocol (limited) and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research and non-clinical settings.
+Note: until version 1.0.0, this software should be treated as alpha software, and changes will happen rapidly to get to a stable version 1.0.0
+
+A DICOM server built with Bun that supports both traditional DIMSE protocol and DICOMweb (REST) APIs. Also includes NIfTIweb routes for managing NIfTI files commonly used in research and non-clinical settings.
 
 **DICOM:** Receives DICOM images via C-STORE or STOW-RS and provides QIDO-RS/WADO-RS for querying and retrieval.
 
 **NIfTI:** Accepts NIfTI files (.nii/.nii.gz) with user-supplied metadata and provides similar query/retrieve/thumbnail functionality.
 
-**[DICOMweb Conformance Statement](docs/conformance.md)** - Detailed documentation of supported services, transfer syntaxes, and capabilities.
+**[DICOMweb Conformance Statement](docs/conformance.md)** - Draft is a WIP. 
 
 ## Install
 

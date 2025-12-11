@@ -1,4 +1,6 @@
-# VIRDX DICOMweb Server - Conformance Statement
+# VIRDX DICOMweb Server - Conformance Statement (DRAFT)
+
+NOTE: This project is a work in progress and the conformance statement is not accurate until a version 1.0.0 of the project is available. 
 
 This document provides a DICOMweb conformance statement following DICOM PS3.2 Annex N.
 
