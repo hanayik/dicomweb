@@ -10,6 +10,14 @@ A DICOM server built with Bun that supports both traditional DIMSE protocol and 
 
 **[DICOMweb Conformance Statement](docs/conformance.md)** - Draft is a WIP. 
 
+## Prerequisites
+
+Install [Bun](https://bun.sh):
+
+```bash
+curl -fsSL https://bun.sh/install | bash
+```
+
 ## Install
 
 ```bash
