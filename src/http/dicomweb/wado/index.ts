@@ -381,10 +381,10 @@ export async function renderFramesEndpoint(
 function isUncompressedTransferSyntax(transferSyntaxUID: string): boolean {
     // Uncompressed transfer syntaxes
     const uncompressedSyntaxes = [
-        '1.2.840.10008.1.2',     // Implicit VR Little Endian
-        '1.2.840.10008.1.2.1',   // Explicit VR Little Endian
+        '1.2.840.10008.1.2', // Implicit VR Little Endian
+        '1.2.840.10008.1.2.1', // Explicit VR Little Endian
         '1.2.840.10008.1.2.1.99', // Deflated Explicit VR Little Endian (technically compressed but raw pixels)
-        '1.2.840.10008.1.2.2',   // Explicit VR Big Endian
+        '1.2.840.10008.1.2.2' // Explicit VR Big Endian
     ]
     return uncompressedSyntaxes.includes(transferSyntaxUID)
 }
@@ -557,9 +557,7 @@ export async function rawFramesEndpoint(
                     // If encapsulated extraction fails and we only have one fragment,
                     // return the entire fragment as the frame data (single-frame compressed)
                     if (allFragments.length <= 2 && frameNum === 1) {
-                        const singleFrameData = allFragments.length === 1
-                            ? new Uint8Array(allFragments[0])
-                            : new Uint8Array(allFragments[1]) // Skip BOT at index 0
+                        const singleFrameData = allFragments.length === 1 ? new Uint8Array(allFragments[0]) : new Uint8Array(allFragments[1]) // Skip BOT at index 0
                         frameBuffers.push(singleFrameData)
                     } else {
                         return processingFailureError(`Failed to extract encapsulated frame ${frameNum}`)
@@ -578,9 +576,7 @@ export async function rawFramesEndpoint(
             // Verify buffer size before extraction
             const expectedSize = frameSize * numberOfFrames
             if (buffer.byteLength < expectedSize) {
-                return processingFailureError(
-                    `Pixel data buffer too small: ${buffer.byteLength} bytes, expected ${expectedSize} bytes for ${numberOfFrames} frame(s)`
-                )
+                return processingFailureError(`Pixel data buffer too small: ${buffer.byteLength} bytes, expected ${expectedSize} bytes for ${numberOfFrames} frame(s)`)
             }
 
             for (const frameNum of frames) {

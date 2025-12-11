@@ -160,22 +160,13 @@ const STUDY_TAG_ALIASES: Record<string, string> = {
 
 // Filter dataset to only include requested fields
 // Always preserves required identifier tags per resource type (DICOM PS3.18)
-export function filterFields(
-    dataset: DicomJsonDataset,
-    includeFields: string[] | undefined,
-    resourceType: 'study' | 'series' | 'instance' = 'study'
-): DicomJsonDataset {
+export function filterFields(dataset: DicomJsonDataset, includeFields: string[] | undefined, resourceType: 'study' | 'series' | 'instance' = 'study'): DicomJsonDataset {
     if (!includeFields || includeFields.length === 0) {
         return dataset
     }
 
     // Get required tags for this resource type
-    const requiredTags =
-        resourceType === 'instance'
-            ? REQUIRED_INSTANCE_TAGS
-            : resourceType === 'series'
-              ? REQUIRED_SERIES_TAGS
-              : REQUIRED_STUDY_TAGS
+    const requiredTags = resourceType === 'instance' ? REQUIRED_INSTANCE_TAGS : resourceType === 'series' ? REQUIRED_SERIES_TAGS : REQUIRED_STUDY_TAGS
 
     // Convert keywords to tags
     const requestedTags = new Set<string>()
