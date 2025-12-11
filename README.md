@@ -8,8 +8,6 @@ A DICOM server built with Bun that supports both traditional DIMSE protocol and 
 
 **NIfTI:** Accepts NIfTI files (.nii/.nii.gz) with user-supplied metadata and provides similar query/retrieve/thumbnail functionality.
 
-**[DICOMweb Conformance Statement](docs/conformance.md)** - Draft is a WIP. 
-
 ## Prerequisites
 
 Install [Bun](https://bun.sh):

@@ -14,7 +14,7 @@ This document provides a DICOMweb conformance statement following DICOM PS3.2 An
 | 0.1.0 | 2025-12-10 | Draft |
 
 ### 1.2 Audience
-This document is intended for system integrators and PACS administrators.
+This document is intended for system integrators, PACS administrators, and anyone setting up, maintaining, or creating software that integrates with this DICOMweb server.
 
 ### 1.3 Remarks
 VIRDX DICOMweb Server is a lightweight DICOM server built with Bun, providing DICOMweb REST APIs for storing, querying, and retrieving DICOM objects.
