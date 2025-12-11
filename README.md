@@ -364,6 +364,8 @@ dataSources: [
 
 ### Load Testing
 
+This is a very basic way to load test the dicomweb server. Something more comprehensive can be used in the future. 
+
 Note: there is no cleanup implemented until the DELETE method is supported. 
 
 ```bash
